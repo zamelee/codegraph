@@ -21,6 +21,8 @@
  * instead of upscaling a 1x bitmap. Text comes out rasterised at 2x, not blurry.
  */
 
+import { t, type Locale } from './i18n';
+
 /** Device-pixel multiplier for the PNG (design spec §3.9). */
 export const PNG_SCALE = 2;
 
@@ -35,28 +37,29 @@ export function svgPixelSize(svg: string): { width: number; height: number } {
   return { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+function loadImage(url: string, locale: Locale): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('The image could not be rendered.'));
+    img.onerror = () => reject(new Error(t(locale, 'common.imageRenderError')));
     img.src = url;
   });
 }
 
 /** Rasterise an already-scaled SVG string to a PNG blob. */
-export async function svgToPng(svg: string): Promise<Blob> {
+export async function svgToPng(svg: string, locale: Locale = 'en'): Promise<Blob> {
   const { width, height } = svgPixelSize(svg);
-  const img = await loadImage(svgDataUrl(svg));
+  const img = await loadImage(svgDataUrl(svg), locale);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (ctx === null) throw new Error('This browser would not give up a 2D canvas.');
+  if (ctx === null) throw new Error(t(locale, 'common.imageCanvasError'));
   ctx.drawImage(img, 0, 0, width, height);
   return await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('The image could not be encoded.'))),
+      (blob) =>
+        blob ? resolve(blob) : reject(new Error(t(locale, 'common.imageEncodeError'))),
       'image/png'
     );
   });

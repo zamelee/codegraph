@@ -129,7 +129,13 @@ export { encodeTrail, decodeTrail, hopLabel } from './lib/trail-codec';
 export type { HopDirection, TrailHop } from './lib/trail-codec';
 export { trails } from './lib/trails.svelte';
 export { live, liveRefresh, touchesFile } from './lib/live.svelte';
-export type { LiveChanged, LiveHello, LiveIndexEvent, LiveIndexRevision } from './lib/live.svelte';
+export type {
+  LiveChanged,
+  LiveHello,
+  LiveIndexEvent,
+  LiveIndexRevision,
+} from './lib/live.svelte';
+export type { DegradedCode, DegradedReasonFields } from './lib/degraded-reason';
 export { project } from './lib/project.svelte';
 export { hot, railFocus } from './lib/focus.svelte';
 export type { RailSide } from './lib/focus.svelte';
@@ -175,7 +181,13 @@ export type {
   SourceWindow,
 } from './lib/symbol-model';
 
-export { buildFlowLayout, cardHeight, endCapHeight, endCapText } from './lib/flow-model';
+export {
+  buildFlowLayout,
+  cardHeight,
+  endCapHeight,
+  endCapText,
+  flowReasonText,
+} from './lib/flow-model';
 export type {
   EndCapSite,
   EndCapText,
@@ -244,6 +256,7 @@ export {
   trailNameProblem,
   trailOpens,
   trailTitle,
+  trailsReadOnlyReason,
   MAX_NAMED_DECAYED,
 } from './lib/trails-model';
 export type { TrailDecay } from './lib/trails-model';
@@ -269,3 +282,18 @@ export { exportFilename, flowSvg, mapSvg } from './lib/export-svg';
 export type { ExportOptions, FlowExportOptions, MapExportOptions } from './lib/export-svg';
 export { copyPngToClipboard, downloadSvg, svgToPng } from './lib/export-image';
 export { kindLetter, kindWord } from './lib/kinds';
+
+/* ------------------------------------------------------------- language -- */
+
+export {
+  detectLocale,
+  LOCALE_STORAGE_KEY,
+  messages,
+  resolveLocale,
+  SUPPORTED_LOCALES,
+  t,
+  tCount,
+  tCountUnit,
+} from './lib/i18n';
+export type { CountUnit, Locale, MessageKey } from './lib/i18n';
+export { getLocale, initLocale, setLocale, toggleLocale } from './lib/locale.svelte';

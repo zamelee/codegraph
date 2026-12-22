@@ -11,11 +11,14 @@
    */
   import type { NodeProps } from '@xyflow/svelte';
   import type { StepStub } from '../../lib/steps-model';
+  import { t, type MessageKey } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   /** The most that are named before the rest become a count. */
   const MAX = 3;
 
   let { data }: NodeProps = $props();
+  const locale = $derived(getLocale());
   const node = $derived(data as unknown as { stubs: StepStub[]; width: number; dimmed: boolean });
   const stubs = $derived(node.stubs);
   const width = $derived(node.width);
@@ -23,22 +26,27 @@
 
   const shown = $derived(stubs.slice(0, MAX));
   const rest = $derived(stubs.length - shown.length);
+  const dirKey = (dir: StepStub['dir']): MessageKey =>
+    dir === 'out' ? 'steps.view.stubsLeadsTo' : 'steps.view.stubsArrivesFrom';
   const restTitle = $derived(
     stubs
       .slice(MAX)
-      .map((s) => `${s.dir === 'out' ? 'leads to' : 'arrives from'} ${s.label}`)
+      .map((s) => `${t(locale, dirKey(s.dir))} ${s.label}`)
       .join('\n')
   );
 </script>
 
 <div class="stubs" class:dimmed style={`width:${width}px`} aria-hidden="true">
   {#each shown as stub (stub.edge + stub.dir)}
-    <span class="stub" title={`${stub.dir === 'out' ? 'Leads to' : 'Arrives from'} ${stub.label} — too far across the picture to draw as a line. Click the box to draw it.`}>
+    <span class="stub" title={t(locale, 'steps.view.stubsTitle', {
+      dir: t(locale, dirKey(stub.dir)),
+      label: stub.label,
+    })}>
       <span class="arrow">{stub.dir === 'out' ? '→' : '←'}</span>{stub.label}
     </span>
   {/each}
   {#if rest > 0}
-    <span class="stub more" title={restTitle}>+{rest} more</span>
+    <span class="stub more" title={restTitle}>{t(locale, 'steps.view.more', { count: rest })}</span>
   {/if}
 </div>
 

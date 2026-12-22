@@ -3,6 +3,9 @@
   import { trail } from '../lib/trail.svelte';
   import SearchPalette from './SearchPalette.svelte';
   import { live } from '../lib/live.svelte';
+  import { t } from '../lib/i18n';
+  import { getLocale, toggleLocale } from '../lib/locale.svelte';
+  import { degradedReasonText } from '../lib/degraded-reason';
 
   interface Props {
     /** Indexed project name, e.g. "codegraph/". Null until stats load. */
@@ -18,6 +21,7 @@
   let search: SearchPalette | null = $state(null);
 
   let view = $derived(router.route.view);
+  let locale = $derived(getLocale());
 
   // The Symbol tab returns you to where you were reading, not to a blank
   // view: the current symbol if you are on one, else the trail's last hop —
@@ -45,55 +49,76 @@
    * that is on every view.
    */
   let liveNote = $derived.by(() => {
+    const lang = getLocale();
     if (live.degraded !== null) {
+      const reason =
+        degradedReasonText(
+          {
+            reason: live.degraded,
+            code: live.degradedCode,
+            params: live.degradedParams,
+          },
+          lang
+        ) ?? live.degraded;
       return {
-        text: 'Live updates off',
-        title: `${live.degraded} This page no longer refreshes itself — reload it after a sync.`,
+        text: t(lang, 'topbar.liveUpdatesOff'),
+        title: t(lang, 'topbar.degradedTitle', { reason }),
       };
     }
     if (live.stopped) {
       return {
-        text: 'Not live',
-        title:
-          'Lost the connection to codegraph ui and stopped retrying. Focus this tab to try again, or reload the page.',
+        text: t(lang, 'topbar.notLive'),
+        title: t(lang, 'topbar.notLiveTitle'),
       };
     }
     return null;
   });
+
+  let switchLabel = $derived(
+    t(locale, locale === 'zh-CN' ? 'locale.switchToEn' : 'locale.switchToZh')
+  );
 </script>
 
 <header class="topbar">
-  <a class="brand" href="#/" aria-label="CodeGraph home">
+  <a class="brand" href="#/" aria-label={t(locale, 'nav.home')}>
     <span class="brand-mark" aria-hidden="true"></span>
     <span class="brand-name">CodeGraph</span>
     <span class="brand-sub">ui</span>
   </a>
 
-  <nav class="views" aria-label="Views">
-    {#if showScreens}<a href={screensHref()} class:active={view === 'screens' || view === 'home'}>Screens</a>{/if}
-    <a href={stepsHref()} class:active={view === 'steps'}>Steps</a>
-    <a href={entryHref()} class:active={view === 'entry'}>Entry points</a>
-    <a href={mapHref()} class:active={view === 'map'}>Map</a>
-    <a href={symbolTabHref} class:active={view === 'symbol' || (view === 'home' && !showScreens)}>Symbol</a>
-    <a href={flowHref()} class:active={view === 'flow'}>Flow</a>
-    <a href={deadHref()} class:active={view === 'dead'}>Dead code</a>
+  <nav class="views" aria-label={t(locale, 'nav.views')}>
+    {#if showScreens}<a href={screensHref()} class:active={view === 'screens' || view === 'home'}>{t(locale, 'nav.screens')}</a>{/if}
+    <a href={stepsHref()} class:active={view === 'steps'}>{t(locale, 'nav.steps')}</a>
+    <a href={entryHref()} class:active={view === 'entry'}>{t(locale, 'nav.entry')}</a>
+    <a href={mapHref()} class:active={view === 'map'}>{t(locale, 'nav.map')}</a>
+    <a href={symbolTabHref} class:active={view === 'symbol' || (view === 'home' && !showScreens)}>{t(locale, 'nav.symbol')}</a>
+    <a href={flowHref()} class:active={view === 'flow'}>{t(locale, 'nav.flow')}</a>
+    <a href={deadHref()} class:active={view === 'dead'}>{t(locale, 'nav.dead')}</a>
   </nav>
 
   <SearchPalette bind:this={search} />
 
-  <div class="project" title="Indexed project">
+  <div class="project" title={t(locale, 'topbar.indexedProject')}>
     {#if liveNote}<span class="offline" title={liveNote.title}>{liveNote.text}</span>{/if}
     {#if project}<span class="mono">{project}</span>{/if}
     {#if stats}<span class="dim">{stats}</span>{/if}
   </div>
+
+  <button
+    type="button"
+    class="lang"
+    onclick={toggleLocale}
+    aria-label={switchLabel}
+    title={switchLabel}
+  >{locale === 'zh-CN' ? 'EN' : '中文'}</button>
 </header>
 
 <style>
   .topbar {
     display: grid;
-    grid-template-columns: auto auto 1fr auto;
+    grid-template-columns: auto minmax(0, max-content) minmax(160px, 1fr) auto auto;
     align-items: center;
-    gap: 22px;
+    gap: 12px;
     padding: 0 18px;
     background: var(--paper);
     border-bottom: 1px solid var(--rule);
@@ -119,7 +144,6 @@
   .brand-name {
     font-weight: 600;
     font-size: 14px;
-    letter-spacing: -0.01em;
   }
 
   .brand-sub {
@@ -130,10 +154,18 @@
   .views {
     display: flex;
     gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .views::-webkit-scrollbar {
+    display: none;
   }
 
   .views a {
     padding: 5px 10px;
+    white-space: nowrap;
     color: var(--ink-2);
     border-bottom: 2px solid transparent;
   }
@@ -150,6 +182,9 @@
   .project {
     color: var(--ink-2);
     font-size: 12px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
@@ -160,6 +195,20 @@
     background: var(--paper-2);
     color: var(--ink-3);
     font-size: 11.5px;
+  }
+
+  .lang {
+    padding: 4px 8px;
+    color: var(--ink-2);
+    background: var(--paper);
+    border: 1px solid var(--rule-soft);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .lang:hover {
+    color: var(--ink);
+    border-color: var(--ink);
   }
 
   /* Below ~1000px the stats are the first thing worth losing — but not the

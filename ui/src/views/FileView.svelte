@@ -31,8 +31,9 @@
   } from '../lib/file-model';
   import { fileHref, navigate } from '../lib/navigation';
   import { liveRefresh } from '../lib/live.svelte';
-  import { plural } from '../lib/symbol-model';
   import { walkTo } from '../lib/walk';
+  import { getLocale } from '../lib/locale.svelte';
+  import { t, tCountUnit } from '../lib/i18n';
 
   interface Props {
     path: string;
@@ -40,6 +41,7 @@
   }
 
   let { path, line }: Props = $props();
+  let locale = $derived(getLocale());
 
   /* --------------------------------------------------------------- data -- */
 
@@ -247,7 +249,11 @@
 {#if failure}
   <div class="scroll">
     <div class="emptystate">
-      <h2>{failure.code === 'not-found' ? 'Not in the index' : 'Could not load this file'}</h2>
+      <h2>
+        {failure.code === 'not-found'
+          ? t(locale, 'file.notFound')
+          : t(locale, 'file.loadFailure')}
+      </h2>
       <p class="mono">{path}</p>
       <p>{failure.message}</p>
       {#if failure.guidance}<p class="dim">{failure.guidance}</p>{/if}
@@ -255,13 +261,13 @@
   </div>
 {:else if loading || !payload || !imports || !importedBy}
   <div class="scroll">
-    <div class="emptystate"><p class="dim">Loading…</p></div>
+    <div class="emptystate"><p class="dim">{t(locale, 'file.loading')}</p></div>
   </div>
 {:else}
   <div class="fileview">
     <div class="pane" data-pane="left">
       <FileRail
-        title="Imported by"
+        title={t(locale, 'file.importedBy')}
         model={importedBy}
         side="left"
         selected={pane === 'left' ? index : -1}
@@ -269,7 +275,7 @@
           pane = 'left';
           index = i;
         }}
-        emptyNote="Nothing in the index reaches into this file. It is either an entry point, or nothing depends on it yet."
+        emptyNote={t(locale, 'file.emptyImportedBy')}
       />
     </div>
 
@@ -278,7 +284,7 @@
         <KindGlyph kind="file" />
         <!-- Generated code recedes wherever it appears (design spec §2.6). -->
         <h1 class:gen={payload.file.generated}>{basename(payload.file.path)}</h1>
-        <span class="kindword">{fileMetaLine(payload)}</span>
+        <span class="kindword">{fileMetaLine(payload, locale)}</span>
         <span class="loc">{payload.file.path}</span>
         <div class="spacer"></div>
         <FileModeTabs path={payload.file.path} {line} source={false} />
@@ -287,19 +293,22 @@
       <div class="badges">
         {#if payload.topLevel.calls > 0}
           <span class="badge">
-            Runs {plural(payload.topLevel.calls, 'call')} at the top level —
+            {t(locale, 'file.topLevelRuns', {
+              calls: tCountUnit(locale, 'calls', payload.topLevel.calls),
+            })}
             <button type="button" class="linkish" onclick={openFileNode}>
-              see what it calls
+              {t(locale, 'file.seeCalls')}
             </button>
           </span>
         {/if}
         {#if payload.file.generated}
-          <span class="badge">generated</span>
+          <span class="badge">{t(locale, 'file.generated')}</span>
         {/if}
         {#if payload.file.errors.length > 0}
           <span class="badge warn">
-            {plural(payload.file.errors.length, 'extraction error')} — the outline may be
-            incomplete
+            {t(locale, 'file.extractionErrors', {
+              errors: tCountUnit(locale, 'extractionErrors', payload.file.errors.length),
+            })}
           </span>
         {/if}
       </div>
@@ -307,10 +316,10 @@
       {#if payload.drift}
         <div class="banner">
           <DriftBanner file={payload.file.path}>
-            indexed line ranges may be shifted, so the outline below is the shape the file had
-            when it was indexed —
-            <a href={fileHref(payload.file.path, { source: true })}>read its current source</a>.
-            The next sync picks it up.
+            {t(locale, 'file.driftOutline')}
+            <a href={fileHref(payload.file.path, { source: true })}
+              >{t(locale, 'file.readCurrentSource')}</a
+            >{t(locale, 'file.driftOutlineAfter')}
           </DriftBanner>
         </div>
       {/if}
@@ -331,7 +340,7 @@
 
     <div class="pane" data-pane="right">
       <FileRail
-        title="Imports"
+        title={t(locale, 'file.imports')}
         model={imports}
         side="right"
         selected={pane === 'right' ? index : -1}
@@ -339,7 +348,7 @@
           pane = 'right';
           index = i;
         }}
-        emptyNote="This file reaches nothing else in the index — it depends on nothing the graph holds."
+        emptyNote={t(locale, 'file.emptyImports')}
       />
     </div>
   </div>
@@ -379,7 +388,6 @@
   .card-h h1 {
     margin: 0;
     font: 600 20px/1.2 var(--mono);
-    letter-spacing: -0.01em;
   }
 
   .card-h h1.gen {

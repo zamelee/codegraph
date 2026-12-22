@@ -63,8 +63,12 @@
     type FileCallRow,
   } from '../lib/filecode-model';
   import { liveRefresh } from '../lib/live.svelte';
-  import { plural, synthesizedBy, type Connector, type LineRef } from '../lib/symbol-model';
+  import { synthesizedBy, type Connector, type LineRef } from '../lib/symbol-model';
   import { walkTo } from '../lib/walk';
+  import { getLocale } from '../lib/locale.svelte';
+  import { t, tCountUnit } from '../lib/i18n';
+  import { sourceReasonText } from '../lib/source-reason';
+  import type { SourceReasonCode } from '../lib/wire';
 
   interface Props {
     path: string;
@@ -72,6 +76,7 @@
   }
 
   let { path, line }: Props = $props();
+  let locale = $derived(getLocale());
 
   /* ---------------------------------------------------------------- data -- */
 
@@ -89,7 +94,21 @@
   let tokens = $state(new Map<number, Token[]>());
   let loadedPages = new Set<number>();
   let inflightPages = new Set<number>();
-  let pageError = $state<string | null>(null);
+  type PageError = {
+    reason?: string;
+    reasonCode?: SourceReasonCode;
+    /** Network/API errors keep their original sentence, whatever the locale. */
+    raw?: string;
+  };
+  let pageError = $state<PageError | null>(null);
+  let pageErrorText = $derived.by(() => {
+    if (pageError === null) return null;
+    if (pageError.raw !== undefined) return pageError.raw;
+    return (
+      sourceReasonText(pageError.reason, pageError.reasonCode, locale, 'source') ??
+      t(locale, 'file.sourceUnavailable')
+    );
+  });
   /** Aborts every page still in flight when the screen moves to another file. */
   let pageController: AbortController | null = null;
 
@@ -183,7 +202,7 @@
       // A different file (or a reload) landed while this was in flight.
       if (signal?.aborted || payload?.file.path !== file.path) return;
       if (!slice.lines) {
-        pageError = slice.reason ?? 'Source is not available for this file.';
+        pageError = { reason: slice.reason, reasonCode: slice.reasonCode };
         return;
       }
       const from = slice.from ?? page.requestFrom;
@@ -194,7 +213,7 @@
       loadedPages.add(index);
     } catch (cause) {
       if (signal?.aborted) return;
-      pageError = cause instanceof Error ? cause.message : String(cause);
+      pageError = { raw: cause instanceof Error ? cause.message : String(cause) };
     } finally {
       inflightPages.delete(index);
     }
@@ -217,9 +236,9 @@
 
   let totalLines = $derived(payload?.file.totalLines ?? 0);
   let refs = $derived(
-    payload && !driftMode ? buildFileRefs(payload) : new Map<number, LineRef[]>()
+    payload && !driftMode ? buildFileRefs(payload, locale) : new Map<number, LineRef[]>()
   );
-  let rows = $derived(payload && !driftMode ? buildFileCallRows(payload) : []);
+  let rows = $derived(payload && !driftMode ? buildFileCallRows(payload, locale) : []);
   let arcs = $derived(payload && !driftMode ? buildFileArcs(payload, rows) : []);
   let crowded = $derived(arcs.length > ARC_CROWD_LIMIT);
 
@@ -427,7 +446,11 @@
 {#if failure}
   <div class="scroll">
     <div class="emptystate">
-      <h2>{failure.code === 'not-found' ? 'Not in the index' : 'Could not load this file'}</h2>
+      <h2>
+        {failure.code === 'not-found'
+          ? t(locale, 'file.notFound')
+          : t(locale, 'file.loadFailure')}
+      </h2>
       <p class="mono">{path}</p>
       <p>{failure.message}</p>
       {#if failure.guidance}<p class="dim">{failure.guidance}</p>{/if}
@@ -435,7 +458,7 @@
   </div>
 {:else if loading || !payload}
   <div class="scroll">
-    <div class="emptystate"><p class="dim">Loading…</p></div>
+    <div class="emptystate"><p class="dim">{t(locale, 'file.loading')}</p></div>
   </div>
 {:else}
   <div class="codeview" class:wide={outlineRows.length > 0}>
@@ -462,9 +485,9 @@
           <span class="kindword">
             {payload.file.language} · {formatBytes(payload.file.size)} ·
             {payload.file.totalLines === null
-              ? 'length unknown'
-              : plural(payload.file.totalLines, 'line')} ·
-            {plural(payload.outline.total, 'symbol')}
+              ? t(locale, 'file.lengthUnknown')
+              : tCountUnit(locale, 'lines', payload.file.totalLines)} ·
+            {tCountUnit(locale, 'symbols', payload.outline.total)}
           </span>
           <span class="loc">{payload.file.path}</span>
           <div class="spacer"></div>
@@ -473,18 +496,21 @@
 
         <div class="toolbar" class:hidden={driftMode}>
           <span class="arcnote">
-            {arcSummary(payload.intraFileCalls)}{#if crowded}{' '}<span class="dim"
-                >— showing the ones the symbol under the pointer takes part in</span
+            {arcSummary(payload.intraFileCalls, locale)}{#if crowded}{' '}<span class="dim"
+                >— {t(locale, 'file.arc.crowded')}</span
               >{/if}
           </span>
           <span
             class="railnote"
-            title="One row per pair: a symbol in this file, and a symbol it reaches."
+            title={t(locale, 'file.railNoteTitle')}
           >
-            Calls <span class="n">{payload.calls.total}</span>{#if payload.calls.truncated}<span
-                class="dim"> · showing {payload.calls.shown}</span
+            {t(locale, 'file.calls')} <span class="n">{payload.calls.total}</span
+            >{#if payload.calls.truncated}<span
+                class="dim"> · {t(locale, 'file.showing', { shown: payload.calls.shown })}</span
               >{/if}{#if payload.outside.total > 0}{' '}<span class="dim"
-                >· {plural(payload.outside.total, 'reference')} outside the index</span
+                >· {t(locale, 'file.outsideRefs', {
+                  references: tCountUnit(locale, 'references', payload.outside.total),
+                })}</span
               >{/if}
           </span>
         </div>
@@ -492,19 +518,22 @@
         {#if payload.drift}
           <div class="banner">
             <DriftBanner file={payload.file.path}>
-              indexed line ranges may be shifted; showing the file's current source, with the
-              call arcs, ports and rail switched off — they are drawn from lines this file no
-              longer has. The next sync picks it up.
+              {t(locale, 'file.driftSource')}
             </DriftBanner>
           </div>
         {:else if payload.file.totalLines === null}
           <div class="banner">
             <DriftBanner file={payload.file.path}>
-              {payload.reason ?? 'it could not be read from disk.'}
+              {sourceReasonText(
+                payload.reason,
+                payload.reasonCode,
+                locale,
+                'source'
+              ) ?? t(locale, 'file.unreadable')}
             </DriftBanner>
           </div>
-        {:else if pageError}
-          <div class="note">{pageError}</div>
+        {:else if pageErrorText}
+          <div class="note">{t(locale, 'file.sourceLoadError', { reason: pageErrorText })}</div>
         {/if}
       </header>
 
@@ -539,7 +568,7 @@
               />
             </div>
 
-            <aside class="rail" bind:this={railEl} aria-label="Calls">
+            <aside class="rail" bind:this={railEl} aria-label={t(locale, 'file.calls')}>
               {#if !driftMode}
                 <FileCodeRail
                   rows={windowRows}
@@ -616,7 +645,6 @@
   .card-h h1 {
     margin: 0;
     font: 600 20px/1.2 var(--mono);
-    letter-spacing: -0.01em;
   }
 
   .spacer {

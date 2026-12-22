@@ -11,14 +11,18 @@
    */
   import type { NodeProps } from '@xyflow/svelte';
   import { joinTokens, whenTokens } from '../../lib/conditions';
+  import { getLocale } from '../../lib/locale.svelte';
 
   let { data }: NodeProps = $props();
+  const locale = $derived(getLocale());
   const caption = $derived(data as unknown as { label: string; width: number; dimmed: boolean });
   // The label arrives already worded and asking; the tokens are re-read here
   // only so the joins we add (NOT, AND, OR) set a little bolder, as they do
   // everywhere else conditions are shown.
-  const tokens = $derived(whenTokens(caption.label.replace(/\?$/, '')));
-  const plain = $derived(tokens.length === 0 || joinTokens(tokens) !== caption.label.replace(/\?$/, ''));
+  const tokens = $derived(whenTokens(caption.label.replace(/\?$/, ''), locale));
+  const plain = $derived(
+    tokens.length === 0 || joinTokens(tokens, locale) !== caption.label.replace(/\?$/, '')
+  );
 </script>
 
 <div class="dcap" class:dimmed={caption.dimmed} style={`width:${caption.width}px`} title={caption.label}>

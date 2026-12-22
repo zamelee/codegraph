@@ -50,8 +50,10 @@
      accent-soft, where --ink-3 was 4.10). */
   --code-comment: #6a675d;
 
-  --sans: 'Archivo Variable', 'Archivo', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sans: 'Archivo Variable', 'Archivo', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial,
+    'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'Microsoft YaHei', 'PingFang SC',
+    'Noto Sans SC', monospace;
   --code-size: 12.5px;
   --code-lh: 20px;
 

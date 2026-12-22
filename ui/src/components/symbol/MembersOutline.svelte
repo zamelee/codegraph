@@ -12,6 +12,8 @@
   import KindGlyph from '../KindGlyph.svelte';
   import type { WireNodeRef, WireOverride } from '../../lib/api';
   import type { OutlineRow } from '../../lib/symbol-model';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     rows: OutlineRow[];
@@ -21,6 +23,7 @@
   }
 
   let { rows, total, truncated, onopen }: Props = $props();
+  let locale = $derived(getLocale());
 
   /**
    * The override mark is a NAME match inside a chain the graph links, not an
@@ -29,14 +32,18 @@
    * claims and only the second one was checked.
    */
   function overrideTitle(o: WireOverride): string {
-    return o.relation === 'implements'
-      ? `Declares a member ${o.baseTypeName} requires — matched by name.`
-      : `Redeclares a member of ${o.baseTypeName} — matched by name.`;
+    return t(
+      locale,
+      o.relation === 'implements'
+        ? 'symbol.overrideImplementsTitle'
+        : 'symbol.overrideExtendsTitle',
+      { base: o.baseTypeName }
+    );
   }
 </script>
 
 <div class="subh">
-  <span>Members</span>
+  <span>{t(locale, 'symbol.members')}</span>
   <span class="n">{total}</span>
 </div>
 
@@ -55,7 +62,12 @@
       <span class="sig">
         {#if row.member.overrides}
           <span class="ovr" title={overrideTitle(row.member.overrides)}>
-            {row.member.overrides.relation === 'implements' ? 'satisfies' : 'overrides'}
+            {t(
+              locale,
+              row.member.overrides.relation === 'implements'
+                ? 'symbol.satisfies'
+                : 'symbol.overrides'
+            )}
             {row.member.overrides.baseTypeName}
           </span>
         {/if}{row.member.signature ?? ''}</span>
@@ -69,7 +81,7 @@
 
 {#if truncated}
   <div class="note">
-    Showing {rows.length} of {total} members — open the file to see the rest.
+    {t(locale, 'symbol.membersTruncated', { shown: rows.length, total })}
   </div>
 {/if}
 

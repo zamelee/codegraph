@@ -19,6 +19,8 @@
   import { buildEntryPalette, type PaletteItem } from '../lib/search-model';
   import { entryHref, fileHref, flowHref, navigate } from '../lib/navigation';
   import { openEntryTarget, walkTo } from '../lib/walk';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     project?: string | null;
@@ -29,7 +31,8 @@
     void palette.ensureEntries();
   });
 
-  let entries = $derived(buildEntryPalette(palette.entries));
+  let locale = $derived(getLocale());
+  let entries = $derived(buildEntryPalette(palette.entries, { locale }));
 
   function pick(item: PaletteItem) {
     // The empty screen only ever shows entry points, which are never flows —
@@ -61,15 +64,15 @@
 
 <div class="scroll">
   <div class="emptystate">
-    <h2>Nothing selected</h2>
+    <h2>{t(locale, 'home.nothingSelected')}</h2>
     <p>
-      Search for a symbol or a file to start reading{project ? ` in ${project}` : ''}. Press
-      <code>/</code> to focus the search box.
+      {project
+        ? t(locale, 'home.searchLeadProject', { project })
+        : t(locale, 'home.searchLead')}
+      <code>/</code>
+      {t(locale, 'home.focusSearch')}
     </p>
-    <p>
-      Every symbol you open shows who calls it on the left, its verbatim source in the middle, and
-      what it calls on the right — each callee lined up with the line that makes the call.
-    </p>
+    <p>{t(locale, 'home.readingHelp')}</p>
   </div>
 
   <!-- Above the derived lists on purpose: a walk somebody named and kept is a
@@ -80,10 +83,10 @@
   </div>
 
   {#if entries.sections.length > 0}
-    <section class="entries" aria-label="Where to start">
+    <section class="entries" aria-label={t(locale, 'home.whereToStart')}>
       <div class="entries-h">
-        <h3>Where to start</h3>
-        <a href={entryHref()}>All entry points ›</a>
+        <h3>{t(locale, 'home.whereToStart')}</h3>
+        <a href={entryHref()}>{t(locale, 'home.allEntryPoints')}</a>
       </div>
       <div class="rows">
         <PaletteRows palette={entries} onpick={pick} />

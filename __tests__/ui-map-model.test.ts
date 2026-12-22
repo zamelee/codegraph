@@ -20,6 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildMapLayout,
+  edgeKindWord,
   isEdgeVisible,
   linkId,
   moduleMetaLabel,
@@ -89,6 +90,15 @@ describe('moduleMetaLabel', () => {
   it('says the counts in singular when there is one of them', () => {
     expect(moduleMetaLabel(mod('src/x', { symbols: 1, files: 1 }))).toBe('1 symbol · 1 file');
     expect(moduleMetaLabel(mod('src/x', { symbols: 9, files: 2 }))).toBe('9 symbols · 2 files');
+  });
+});
+
+describe('edgeKindWord', () => {
+  it('translates known kinds and leaves protocol values untouched', () => {
+    expect(edgeKindWord('calls', 'en')).toBe('calls');
+    expect(edgeKindWord('calls', 'zh-CN')).toBe('调用');
+    expect(edgeKindWord('navigates', 'zh-CN')).toBe('导航');
+    expect(edgeKindWord('custom-edge', 'zh-CN')).toBe('custom-edge');
   });
 });
 

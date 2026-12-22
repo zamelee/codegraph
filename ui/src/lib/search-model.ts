@@ -19,7 +19,9 @@ import type {
   WireSearchResult,
 } from './api';
 import { matchEntries, originLabel, type EntryRow } from './entry-model';
-import { basename, plural } from './symbol-model';
+import { t, tCountUnit, type Locale } from './i18n';
+import { kindWord } from './kinds';
+import { basename } from './symbol-model';
 
 /* ------------------------------------------------------------ flow query -- */
 
@@ -40,6 +42,10 @@ export interface FlowQuery {
 const FLOW_SENTENCE =
   /^\s*(?:how\s+(?:does|do|would|can)\s+)?([\w$.]+)\s+(?:reach|reaches|call|calls|hit|hits|get\s+to|end\s+up\s+(?:in|at))\s+([\w$.]+)\s*\??\s*$/i;
 const FLOW_ARROW = /^\s*([\w$.]+)\s*(?:->|→|=>)\s*([\w$.]+)\s*\??\s*$/;
+const FLOW_ZH_PREFIX =
+  /^\s*如何从\s*([\w$.]+)\s*(?:到达|调用到|走到)\s*([\w$.]+)\s*[？?]?\s*$/;
+const FLOW_ZH_SUBJECT =
+  /^\s*([\w$.]+)\s*如何\s*(?:到达|调用到|走到)\s*([\w$.]+)\s*[？?]?\s*$/;
 
 /** The last dotted segment: `Service.load` asks about `load`. */
 function lastSegment(name: string): string {
@@ -48,7 +54,11 @@ function lastSegment(name: string): string {
 }
 
 export function parseFlowQuery(query: string): FlowQuery | null {
-  const match = FLOW_SENTENCE.exec(query) ?? FLOW_ARROW.exec(query);
+  const match =
+    FLOW_SENTENCE.exec(query) ??
+    FLOW_ARROW.exec(query) ??
+    FLOW_ZH_PREFIX.exec(query) ??
+    FLOW_ZH_SUBJECT.exec(query);
   if (!match) return null;
   const from = lastSegment(match[1] as string);
   const to = lastSegment(match[2] as string);
@@ -88,7 +98,8 @@ export interface Palette {
 }
 
 /** Plural caption for a kind bucket: "Methods", "Type aliases", "Files". */
-export function kindGroupTitle(kind: string, count: number): string {
+export function kindGroupTitle(kind: string, count: number, locale: Locale = 'en'): string {
+  if (locale !== 'en') return kindWord(kind, locale);
   const word = kind.replace(/_/g, ' ');
   const many = word.endsWith('s') ? `${word}es` : `${word}s`;
   const title = count === 1 ? word : many;
@@ -102,20 +113,20 @@ export function kindGroupTitle(kind: string, count: number): string {
  * basename: printing the path twice tells a reader nothing and pushes the row
  * past the panel's width on any deeply-nested file.
  */
-export function locationOf(node: WireNodeRef): string {
+export function locationOf(node: WireNodeRef, locale: Locale = 'en'): string {
   if (node.kind !== 'file') return `${basename(node.file)}:${node.line}`;
   const cut = node.file.lastIndexOf('/');
-  return cut < 0 ? 'project root' : node.file.slice(0, cut);
+  return cut < 0 ? t(locale, 'common.projectRoot') : node.file.slice(0, cut);
 }
 
-function symbolItem(node: WireNodeRef, meta = ''): PaletteItem {
+function symbolItem(node: WireNodeRef, meta = '', locale: Locale = 'en'): PaletteItem {
   return {
     type: 'symbol',
     id: node.id,
     node,
     name: node.kind === 'file' ? basename(node.file) : node.name,
     meta: meta || signatureOf(node),
-    location: locationOf(node),
+    location: locationOf(node, locale),
   };
 }
 
@@ -160,7 +171,10 @@ export function interleaveResults(
  * The same rule the server uses, re-applied here because a flow question merges
  * two answers and the merged order is not the order either of them shipped.
  */
-export function groupByKind(results: readonly WireSearchResult[]): PaletteSection[] {
+export function groupByKind(
+  results: readonly WireSearchResult[],
+  locale: Locale = 'en'
+): PaletteSection[] {
   const sections: PaletteSection[] = [];
   const byKind = new Map<string, PaletteSection>();
   for (const result of results) {
@@ -170,29 +184,32 @@ export function groupByKind(results: readonly WireSearchResult[]): PaletteSectio
       byKind.set(result.kind, section);
       sections.push(section);
     }
-    section.items.push(symbolItem(result));
+    section.items.push(symbolItem(result, '', locale));
   }
-  for (const [kind, section] of byKind) section.title = kindGroupTitle(kind, section.items.length);
+  for (const [kind, section] of byKind) {
+    section.title = kindGroupTitle(kind, section.items.length, locale);
+  }
   return sections;
 }
 
 export function buildSearchPalette(
   answers: readonly WireSearch[],
   flow: FlowQuery | null,
-  entryOpts: { entries: WireEntryPoints | null; query: string; entryRows: number } | null = null
+  entryOpts: { entries: WireEntryPoints | null; query: string; entryRows: number } | null = null,
+  locale: Locale = 'en'
 ): Palette {
   const results =
     answers.length > 1
       ? interleaveResults(answers[0]?.results.items ?? [], answers[1]?.results.items ?? [])
       : answers[0]?.results.items ?? [];
 
-  const sections = groupByKind(results);
+  const sections = groupByKind(results, locale);
   // The flow row goes FIRST, so Enter opens the path: someone who typed
   // "how does X reach Y" asked for the path, not for a list of symbols.
   if (flow) {
     sections.unshift({
-      title: 'Flow',
-      note: 'The call path between them, one card per hop.',
+      title: t(locale, 'search.flowTitle'),
+      note: t(locale, 'search.flowNote'),
       items: [
         {
           type: 'flow',
@@ -201,7 +218,7 @@ export function buildSearchPalette(
           to: flow.to,
           name: `${flow.from} → ${flow.to}`,
           meta: '',
-          location: 'read as a flow',
+          location: t(locale, 'search.flowReadAsFlow'),
         },
       ],
     });
@@ -213,20 +230,23 @@ export function buildSearchPalette(
   // headings makes the panel look like it is guessing.
   if (entryOpts) {
     const seen = new Set(results.map((result) => result.id));
-    const matches = matchEntries(entryOpts.entries, entryOpts.query, entryOpts.entryRows).filter(
-      (match) => !(match.row.target?.type === 'symbol' && seen.has(match.row.target.id))
-    );
+    const matches = matchEntries(
+      entryOpts.entries,
+      entryOpts.query,
+      entryOpts.entryRows,
+      locale
+    ).filter((match) => !(match.row.target?.type === 'symbol' && seen.has(match.row.target.id)));
     if (matches.length > 0) {
       sections.push({
-        title: 'Entry points',
-        note: 'Where a flow starts — routes, files that run something, tests.',
+        title: t(locale, 'search.entryPointsTitle'),
+        note: t(locale, 'search.entryPointsNote'),
         items: matches.map(({ row, origin }) => ({
           type: 'entry' as const,
           id: `entry:${row.id}`,
           row,
           name: row.method ? `${row.method} ${row.name}` : row.name,
           meta: row.meta,
-          location: originLabel(origin),
+          location: originLabel(origin, locale),
         })),
       });
     }
@@ -235,14 +255,14 @@ export function buildSearchPalette(
   const items = sections.flatMap((section) => section.items);
 
   const hint = flow
-    ? `Reading the path from ${flow.from} to ${flow.to}. Below it, what each name matches.`
+    ? t(locale, 'search.flowHint', { from: flow.from, to: flow.to })
     : null;
 
   return {
     sections,
     items,
     hint,
-    empty: items.length === 0 ? 'No symbol or file in the index matches that.' : null,
+    empty: items.length === 0 ? t(locale, 'search.empty') : null,
   };
 }
 
@@ -257,10 +277,11 @@ export function buildSearchPalette(
  */
 export function buildEntryPalette(
   entries: WireEntryPoints | null,
-  opts: { perSection?: number } = {}
+  opts: { perSection?: number; locale?: Locale } = {}
 ): Palette {
   if (!entries) return { sections: [], items: [], hint: null, empty: null };
 
+  const locale = opts.locale ?? 'en';
   const cap = opts.perSection ?? Number.POSITIVE_INFINITY;
   const take = <T>(items: readonly T[]): T[] =>
     Number.isFinite(cap) ? items.slice(0, cap) : [...items];
@@ -268,10 +289,10 @@ export function buildEntryPalette(
 
   if (entries.routes.routed && entries.routes.items.items.length > 0) {
     sections.push({
-      title: 'Routes',
+      title: t(locale, 'search.routesTitle'),
       note: entries.routes.items.items.every((r) => !r.method)
-        ? 'A screen of the app.'
-        : 'A request from outside arrives here.',
+        ? t(locale, 'search.routeScreenNote')
+        : t(locale, 'search.routeRequestNote'),
       items: take(entries.routes.items.items).map((route) => ({
         type: 'route' as const,
         id: `route:${route.routeId}`,
@@ -285,30 +306,47 @@ export function buildEntryPalette(
 
   if (entries.files.items.length > 0) {
     sections.push({
-      title: 'Files that run something',
-      note: 'Statements at the top level of the file — a CLI, a worker entry, a script.',
+      title: t(locale, 'search.filesTitle'),
+      note: t(locale, 'search.filesNote'),
       items: take(entries.files.items).map((file) =>
-        symbolItem(file, `${plural(file.calls, 'call')} at module level · reaches ${plural(file.reaches, 'file')}`)
+        symbolItem(
+          file,
+          t(locale, 'entry.fileMeta', {
+            calls: tCountUnit(locale, 'calls', file.calls),
+            reaches: tCountUnit(locale, 'files', file.reaches),
+          }),
+          locale
+        )
       ),
     });
   }
 
   if (entries.tests.items.length > 0) {
     sections.push({
-      title: 'Tests',
-      note: 'What already exercises this code, widest reach first.',
+      title: t(locale, 'search.testsTitle'),
+      note: t(locale, 'search.testsNote'),
       items: take(entries.tests.items).map((test) =>
-        symbolItem(test, `exercises ${plural(test.reaches, 'file')}`)
+        symbolItem(
+          test,
+          t(locale, 'search.testMeta', {
+            reaches: tCountUnit(locale, 'files', test.reaches),
+          }),
+          locale
+        )
       ),
     });
   }
 
   if (entries.hubs.items.length > 0) {
     sections.push({
-      title: 'Most depended on',
-      note: 'The symbols a change radiates furthest from.',
+      title: t(locale, 'search.hubsTitle'),
+      note: t(locale, 'search.hubsNote'),
       items: take(entries.hubs.items).map((hub) =>
-        symbolItem(hub, `${plural(hub.dependents, 'dependent')}`)
+        symbolItem(
+          hub,
+          tCountUnit(locale, 'dependents', hub.dependents),
+          locale
+        )
       ),
     });
   }
@@ -319,7 +357,7 @@ export function buildEntryPalette(
     hint: null,
     empty:
       sections.length === 0
-        ? 'This index has no routes, no file that runs anything, no test that reaches outside itself, and nothing depended on yet.'
+        ? t(locale, 'search.entryEmpty')
         : null,
   };
 }

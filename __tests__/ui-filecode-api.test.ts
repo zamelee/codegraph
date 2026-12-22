@@ -293,6 +293,7 @@ describe('drift', () => {
       const payload = await getCode('src/widen.ts');
       expect(payload.drift).toBe(true);
       expect(payload.reason).toMatch(/changed on disk/);
+      expect(payload.reasonCode).toBe('drift');
       // The rows are still true about the graph; only the line numbers are not,
       // which is exactly why the view draws the banner instead of the source.
       expect(payload.outline.total).toBeGreaterThan(0);

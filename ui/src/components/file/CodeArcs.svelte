@@ -15,6 +15,8 @@
 <script lang="ts">
   import { hot } from '../../lib/focus.svelte';
   import { ARC_COLUMN, type FileArc } from '../../lib/filecode-model';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     /** Already filtered and windowed by the view. */
@@ -27,6 +29,7 @@
   }
 
   let { arcs, height, hoverLine, onfollow }: Props = $props();
+  let locale = $derived(getLocale());
 
   /**
    * Accent is for the POINTER, never for the filter.
@@ -41,8 +44,16 @@
   }
 
   function label(arc: FileArc): string {
-    const direction = arc.toLine < arc.fromLine ? 'above' : 'below';
-    return `line ${arc.fromLine} calls ${arc.targetName}, defined ${direction} at line ${arc.toLine}`;
+    const direction = t(
+      locale,
+      arc.toLine < arc.fromLine ? 'file.arc.above' : 'file.arc.below'
+    );
+    return t(locale, 'file.arc.label', {
+      fromLine: arc.fromLine,
+      target: arc.targetName,
+      direction,
+      toLine: arc.toLine,
+    });
   }
 </script>
 

@@ -13,6 +13,8 @@
  * row shares — the same first guard on all four — are said once above them.
  */
 
+import { t, type Locale } from './i18n';
+
 /**
  * The top-level terms of `text` around `sep`, respecting brackets and
  * strings. `splitTop('a && (b || c)', ' && ')` → `['a', '(b || c)']`.
@@ -67,26 +69,28 @@ export function clauses(when: string): string[] {
  * capitals and a little bolder, so the joins read at a glance and the code
  * between them reads as code), or a run of the code itself.
  */
-export type WordToken = { kw: true; text: 'WHEN' | 'AND' | 'OR' | 'NOT' } | { kw: false; text: string };
+export type WordToken = { kw: true; text: string } | { kw: false; text: string };
 
-const KW = (text: 'WHEN' | 'AND' | 'OR' | 'NOT'): WordToken => ({ kw: true, text });
+const KW = (text: string): WordToken => ({ kw: true, text });
 const CODE = (text: string): WordToken => ({ kw: false, text });
 
 /** `!(a || b)` → NOT `(a || b)`; `!busy` → NOT `busy`; code otherwise untouched. */
-export function clauseTokens(clause: string): WordToken[] {
+export function clauseTokens(clause: string, locale: Locale = 'en'): WordToken[] {
   const text = clause.trim();
-  if (text.startsWith('!(') && closesAtEnd(text, 1)) return [KW('NOT'), CODE(text.slice(1))];
-  if (/^![A-Za-z_$][\w$.?]*$/.test(text)) return [KW('NOT'), CODE(text.slice(1))];
+  if (text.startsWith('!(') && closesAtEnd(text, 1))
+    return [KW(t(locale, 'condition.not')), CODE(text.slice(1))];
+  if (/^![A-Za-z_$][\w$.?]*$/.test(text))
+    return [KW(t(locale, 'condition.not')), CODE(text.slice(1))];
   return [CODE(text)];
 }
 
 /** {@link clauseTokens} as one string — for a pill, which has no markup. */
-export function clauseWords(clause: string): string {
-  return joinTokens(clauseTokens(clause));
+export function clauseWords(clause: string, locale: Locale = 'en'): string {
+  return joinTokens(clauseTokens(clause, locale), locale);
 }
 
 /** Tokens joined by a keyword: `a AND b AND c`. */
-function joinWith(groups: readonly WordToken[][], kw: 'AND' | 'OR'): WordToken[] {
+function joinWith(groups: readonly WordToken[][], kw: string): WordToken[] {
   const out: WordToken[] = [];
   groups.forEach((g, i) => {
     if (i > 0) out.push(KW(kw));
@@ -95,8 +99,9 @@ function joinWith(groups: readonly WordToken[][], kw: 'AND' | 'OR'): WordToken[]
   return out;
 }
 
-export function joinTokens(tokens: readonly WordToken[]): string {
-  return tokens.map((t) => t.text).join(' ');
+export function joinTokens(tokens: readonly WordToken[], locale: Locale = 'en'): string {
+  void locale;
+  return tokens.map((token) => token.text).join(' ');
 }
 
 /** Whether the bracket opened at `open` closes on the last character. */
@@ -126,28 +131,43 @@ function distinct(list: readonly string[]): string[] {
 }
 
 /** A whole `when` as tokens: scenarios joined by OR, each its guards joined by AND. Empty when unconditional. */
-export function whenTokens(when: string): WordToken[] {
+export function whenTokens(when: string, locale: Locale = 'en'): WordToken[] {
   if (!when) return [];
   return joinWith(
-    splitTop(when, ' || ').map((scenario) => joinWith(distinct(splitTop(scenario, ' && ')).map(clauseTokens), 'AND')),
-    'OR'
+    splitTop(when, ' || ').map((scenario) =>
+      joinWith(
+        distinct(splitTop(scenario, ' && ')).map((clause) => clauseTokens(clause, locale)),
+        t(locale, 'condition.and')
+      )
+    ),
+    t(locale, 'condition.or')
   );
 }
 
 /** {@link whenTokens} led by WHEN, or `always` when there is nothing to say. */
-export function conditionTokens(when: string): WordToken[] {
-  const tokens = whenTokens(when);
-  return tokens.length === 0 ? [CODE('always')] : [KW('WHEN'), ...tokens];
+export function conditionTokens(when: string, locale: Locale = 'en'): WordToken[] {
+  const tokens = whenTokens(when, locale);
+  return tokens.length === 0
+    ? [CODE(t(locale, 'condition.always'))]
+    : [KW(t(locale, 'condition.when')), ...tokens];
 }
 
 /** A whole `when` as one string — for a pill, a tooltip title, a test. */
-export function whenWords(when: string): string {
-  return joinTokens(whenTokens(when));
+export function whenWords(when: string, locale: Locale = 'en'): string {
+  return joinTokens(whenTokens(when, locale), locale);
 }
 
 /** The clauses every scenario shares, led by WHEN. */
-export function commonTokens(common: readonly string[]): WordToken[] {
-  return common.length === 0 ? [] : [KW('WHEN'), ...joinWith(common.map(clauseTokens), 'AND')];
+export function commonTokens(common: readonly string[], locale: Locale = 'en'): WordToken[] {
+  return common.length === 0
+    ? []
+    : [
+        KW(t(locale, 'condition.when')),
+        ...joinWith(
+          common.map((clause) => clauseTokens(clause, locale)),
+          t(locale, 'condition.and')
+        ),
+      ];
 }
 
 export interface ScenarioRows<T> {
@@ -178,11 +198,21 @@ export function scenarios<T extends { when: string }>(sites: readonly T[]): Scen
 }
 
 /** The words a scenario row prints under a shared prefix: `AND x AND y` (`WHEN x` with no prefix), or `always`. */
-export function restTokens(rest: readonly string[], hasCommon: boolean): WordToken[] {
-  if (rest.length === 0) return [CODE('always')];
-  return [KW(hasCommon ? 'AND' : 'WHEN'), ...joinWith(rest.map(clauseTokens), 'AND')];
+export function restTokens(
+  rest: readonly string[],
+  hasCommon: boolean,
+  locale: Locale = 'en'
+): WordToken[] {
+  if (rest.length === 0) return [CODE(t(locale, 'condition.always'))];
+  return [
+    KW(t(locale, hasCommon ? 'condition.and' : 'condition.when')),
+    ...joinWith(
+      rest.map((clause) => clauseTokens(clause, locale)),
+      t(locale, 'condition.and')
+    ),
+  ];
 }
 
-export function restWords(rest: readonly string[], hasCommon: boolean): string {
-  return joinTokens(restTokens(rest, hasCommon));
+export function restWords(rest: readonly string[], hasCommon: boolean, locale: Locale = 'en'): string {
+  return joinTokens(restTokens(rest, hasCommon, locale), locale);
 }

@@ -19,6 +19,8 @@
   import type { PaletteItem } from '../lib/search-model';
   import { fileHref, flowHref, navigate } from '../lib/navigation';
   import { openEntryTarget, walkTo } from '../lib/walk';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     placeholder?: string;
@@ -28,11 +30,10 @@
     onpick?: (item: PaletteItem) => void;
   }
 
-  let {
-    placeholder = 'Search a symbol or file, or ask “how does execute reach getFile” — press / to focus',
-    label = 'Search symbols and files',
-    onpick,
-  }: Props = $props();
+  let { placeholder, label, onpick }: Props = $props();
+  let locale = $derived(getLocale());
+  let placeholderText = $derived(placeholder ?? t(locale, 'search.placeholder'));
+  let labelText = $derived(label ?? t(locale, 'search.label'));
 
   let input: HTMLInputElement | null = $state(null);
   let box: HTMLDivElement | null = $state(null);
@@ -141,8 +142,8 @@
     type="search"
     autocomplete="off"
     spellcheck="false"
-    {placeholder}
-    aria-label={label}
+    placeholder={placeholderText}
+    aria-label={labelText}
     role="combobox"
     aria-expanded={palette.open}
     aria-controls="palette-panel"

@@ -1,16 +1,23 @@
 <script lang="ts">
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
+
   interface Props {
     path: string;
   }
   let { path }: Props = $props();
+  let locale = $derived(getLocale());
 </script>
 
 <div class="scroll">
   <div class="emptystate">
-    <h2>No such view</h2>
+    <h2>{t(locale, 'notFound.title')}</h2>
     <p>
-      <span class="mono">#{path}</span> does not match a view. Try
-      <a class="mono link" href="#/">the start</a>.
+      <span class="mono">#{path}</span> {t(locale, 'notFound.message')}
+      <a class="mono link" href="#/">{t(locale, 'notFound.theStart')}</a>{t(
+        locale,
+        'notFound.period'
+      )}
     </p>
   </div>
 </div>

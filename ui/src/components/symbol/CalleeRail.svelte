@@ -13,8 +13,10 @@
 <script lang="ts">
   import KindGlyph from '../KindGlyph.svelte';
   import { hot, railFocus } from '../../lib/focus.svelte';
-  import { plural, type CalleeRailModel, type CalleeRow } from '../../lib/symbol-model';
+  import type { CalleeRailModel, CalleeRow } from '../../lib/symbol-model';
   import type { WireNodeRef } from '../../lib/api';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t, tCountUnit } from '../../lib/i18n';
 
   interface Props {
     model: CalleeRailModel;
@@ -36,14 +38,31 @@
   let { model, tops, foldTop, noteTop, placed, focalFile, originId, emptyReason, onstepDown }: Props =
     $props();
 
+  let locale = $derived(getLocale());
+
   function rowTitle(row: CalleeRow): string {
     return `${row.relation.node.qualifiedName} — ${row.relation.node.file}:${row.relation.node.line}`;
   }
+
+  let outsideNote = $derived.by(() => {
+    const calls = tCountUnit(locale, 'calls', model.outsideCalls);
+    const references = tCountUnit(locale, 'references', model.outsideTypeRefs);
+    if (model.outsideCalls > 0 && model.outsideTypeRefs > 0) {
+      return t(locale, 'symbol.outsideBoth', { calls, references });
+    }
+    if (model.outsideCalls > 0) {
+      return t(locale, 'symbol.outsideCallsOnly', { calls });
+    }
+    if (model.outsideTypeRefs > 0) {
+      return t(locale, 'symbol.outsideTypeRefsOnly', { references });
+    }
+    return '';
+  });
 </script>
 
 <div class="rail-h" data-rail-header>
-  <span>Calls <span class="n">{model.rows.length}</span></span>
-  <span class="hint">step down →</span>
+  <span>{t(locale, 'symbol.calls')} <span class="n">{model.rows.length}</span></span>
+  <span class="hint">{t(locale, 'symbol.stepDown')}</span>
 </div>
 
 {#each model.rows as row, i (row.relation.node.id)}
@@ -75,14 +94,20 @@
         {node.name}{#if row.lines.length > 1}<span class="dim"> ×{row.lines.length}</span>{/if}
       </div>
       <div class="meta">
-        <span>{node.file === focalFile ? 'same file' : node.file}</span>
+        <span>{node.file === focalFile ? t(locale, 'symbol.sameFile') : node.file}</span>
         {#if row.words.length > 0}<span>{row.words.join(', ')}</span>{/if}
-        {#if row.relation.hub}<span class="tag">hub · {row.relation.fanIn}</span>{/if}
-        {#if row.via}<span class="tag" title="A synthesized edge — dynamic dispatch the parser cannot see"
-            >via {row.via}</span
+        {#if row.relation.hub}
+          <span class="tag">
+            {t(locale, 'symbol.hubCount', {
+              count: tCountUnit(locale, 'callers', row.relation.fanIn ?? 0),
+            })}
+          </span>
+        {/if}
+        {#if row.via}<span class="tag" title={t(locale, 'symbol.synthesizedTitle')}
+            >{t(locale, 'symbol.via', { via: row.via })}</span
           >{/if}
-        {#each row.when as w (w)}<span class="tag when" title="The call runs only under this condition — read from the source as it is now"
-            >when {w}</span
+        {#each row.when as w (w)}<span class="tag when" title={t(locale, 'symbol.whenTitle')}
+            >{t(locale, 'symbol.when', { condition: w })}</span
           >{/each}
       </div>
     </div>
@@ -92,10 +117,12 @@
 {#if model.uncertain.length > 0}
   <details class="rfold" class:unplaced={!placed} data-rail-fold style:top={`${foldTop}px`}>
     <summary>
-      Uncertain <span class="dim"
-        >· {model.uncertain.length} name-only match{model.uncertain.length === 1 ? '' : 'es'},
-        confidence &lt; 0.6</span
-      >
+      {t(locale, 'symbol.uncertain')}
+      <span class="dim">
+        {t(locale, 'symbol.uncertainMeta', {
+          matches: tCountUnit(locale, 'nameOnlyMatches', model.uncertain.length),
+        })}
+      </span>
     </summary>
     <div class="fold-body">
       {#each model.uncertain as row (row.relation.node.id)}
@@ -135,14 +162,9 @@
   <div class="rnote" style:top="60px">{emptyReason}</div>
 {:else if model.outsideCalls > 0 || model.outsideTypeRefs > 0 || model.hiddenGroups > 0}
   <div class="rnote" class:unplaced={!placed} style:top={`${noteTop}px`}>
-    {#if model.outsideCalls > 0}
-      +{plural(model.outsideCalls, 'more call')} into symbols outside the index{#if model.outsideTypeRefs > 0}{' '}·
-        {plural(model.outsideTypeRefs, 'type reference')}{/if}.
-    {:else if model.outsideTypeRefs > 0}
-      {plural(model.outsideTypeRefs, 'type reference')} into symbols outside the index.
-    {/if}
+    {outsideNote}
     {#if model.hiddenGroups > 0}
-      <br />+{model.hiddenGroups} more callee{model.hiddenGroups === 1 ? '' : 's'} not shown.
+      <br />{t(locale, 'symbol.hiddenCallees', { count: model.hiddenGroups })}
     {/if}
   </div>
 {/if}

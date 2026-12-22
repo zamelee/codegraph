@@ -12,11 +12,14 @@
   import { trails } from '../lib/trails.svelte';
   import { replacedTrail, trailNameProblem } from '../lib/trails-model';
   import { toast } from '../lib/toast.svelte';
+  import { t, tCountUnit } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   /** Matches `MAX_TRAIL_NAME` in `src/ui-server/api/trail-store.ts`. */
   const MAX_NAME = 120;
 
   let hops = $derived(trail.hops);
+  let locale = $derived(getLocale());
 
   let naming = $state(false);
   let name = $state('');
@@ -28,7 +31,7 @@
     if (naming) void trails.ensure();
   });
 
-  let problem = $derived(trailNameProblem(name, MAX_NAME));
+  let problem = $derived(trailNameProblem(name, MAX_NAME, locale));
   let replaces = $derived(naming ? replacedTrail(name, trails.list) : null);
 
   function openForm() {
@@ -54,7 +57,11 @@
     const replacing = replaces !== null;
     const saved = await trails.save(name, '', hops);
     if (saved === null) return; // the reason is on `trails.failure`, shown below
-    toast.show(replacing ? `Trail replaced · ${name.trim()}` : `Trail saved · ${name.trim()}`);
+    toast.show(
+      t(locale, replacing ? 'trailbar.toastReplaced' : 'trailbar.toastSaved', {
+        name: name.trim(),
+      })
+    );
     closeForm();
   }
 
@@ -108,13 +115,10 @@
      whose height grows only while the form is open. -->
 <div class="trailwrap">
 <div class="trailbar">
-  <span class="label">Trail</span>
+  <span class="label">{t(locale, 'trailbar.label')}</span>
 
   {#if hops.length === 0}
-    <span class="empty"
-      >Step into a call on the right, or up to a caller on the left — the trail records the
-      path.</span
-    >
+    <span class="empty">{t(locale, 'trailbar.empty')}</span>
   {:else}
     {#each hops as hop, i (hop.id)}
       {#if i > 0}
@@ -122,10 +126,10 @@
           class="hop-arrow"
           class:up={hop.dir === 'up'}
           title={hop.dir === 'up'
-            ? 'stepped up to a caller'
+            ? t(locale, 'trailbar.arrowUp')
             : hop.dir === 'down'
-              ? 'stepped down into a call'
-              : 'jumped here'}
+              ? t(locale, 'trailbar.arrowDown')
+              : t(locale, 'trailbar.arrowJump')}
           aria-hidden="true"
         >
           {hop.dir === 'up' ? '←' : hop.dir === 'down' ? '→' : '·'}
@@ -147,19 +151,25 @@
   <span class="spacer"></span>
 
   {#if hops.length > 1}
-    <button type="button" class="tb-btn" onclick={readAsFlow}>Read as flow</button>
+    <button type="button" class="tb-btn" onclick={readAsFlow}>
+      {t(locale, 'trailbar.readAsFlow')}
+    </button>
   {/if}
   {#if hops.length > 0 && trails.canSave && !naming}
-    <button type="button" class="tb-btn" onclick={openForm}>Save trail</button>
+    <button type="button" class="tb-btn" onclick={openForm}>
+      {t(locale, 'trailbar.saveTrail')}
+    </button>
   {/if}
   {#if hops.length > 0}
-    <button type="button" class="tb-btn" onclick={clear}>Clear</button>
+    <button type="button" class="tb-btn" onclick={clear}>
+      {t(locale, 'trailbar.clear')}
+    </button>
   {/if}
 </div>
 
 {#if naming}
   <form class="saveform" onsubmit={submit}>
-    <label for="trail-name">Name this trail</label>
+    <label for="trail-name">{t(locale, 'trailbar.nameLabel')}</label>
     <input
       bind:this={nameInput}
       bind:value={name}
@@ -169,21 +179,30 @@
       maxlength={MAX_NAME}
       autocomplete="off"
       spellcheck="false"
-      placeholder="How a request reaches the handler"
+      placeholder={t(locale, 'trailbar.namePlaceholder')}
     />
     <button type="submit" class="tb-btn" disabled={problem !== null || trails.busy}>
-      {trails.busy ? 'Saving…' : replaces ? 'Replace' : 'Save'}
+      {trails.busy
+        ? t(locale, 'trailbar.saving')
+        : replaces
+          ? t(locale, 'trailbar.replace')
+          : t(locale, 'trailbar.save')}
     </button>
-    <button type="button" class="tb-btn" onclick={closeForm}>Cancel</button>
+    <button type="button" class="tb-btn" onclick={closeForm}>
+      {t(locale, 'common.cancel')}
+    </button>
     <!-- Everything the reader should know BEFORE pressing, in one line: what
          it will be called, that it will overwrite, and where it lands. -->
     <span class="hint" class:warn={replaces !== null}>
       {#if replaces}
-        Replaces the saved trail of the same name.
+        {t(locale, 'trailbar.replacesHint')}
       {:else if trails.directory}
-        {hops.length} hop{hops.length === 1 ? '' : 's'} · saved to {trails.directory}
+        {t(locale, 'trailbar.savedTo', {
+          hops: tCountUnit(locale, 'hops', hops.length),
+          directory: trails.directory,
+        })}
       {:else}
-        {hops.length} hop{hops.length === 1 ? '' : 's'}
+        {tCountUnit(locale, 'hops', hops.length)}
       {/if}
     </span>
     {#if trails.failure}

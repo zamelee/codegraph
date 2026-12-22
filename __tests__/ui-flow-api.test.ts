@@ -367,6 +367,12 @@ describe('GET /api/flow — a directed question', () => {
     expect(payload.flows).toEqual([]);
     expect(payload.reason).toMatch(/No chain of calls reaches orphanHandler/);
     expect(payload.reason).toMatch(/dynamic dispatch/);
+    expect(payload.reasonCode).toBe('no-directed-path');
+    expect(payload.reasonParams).toEqual({
+      from: 'bootstrap',
+      to: 'orphanHandler',
+      maxHops: expect.any(Number),
+    });
     expect(payload.unresolved).toEqual([]);
   });
 
@@ -374,6 +380,17 @@ describe('GET /api/flow — a directed question', () => {
     const payload = await getFlow('?from=bootstrap&to=thisNameIsNotHere');
     expect(payload.unresolved).toEqual(['thisNameIsNotHere']);
     expect(payload.reason).toMatch(/thisNameIsNotHere names nothing/);
+    expect(payload.reasonCode).toBe('unresolved');
+  });
+
+  it('asks for two symbols, and reports symbols that do not connect', async () => {
+    const one = await getFlow('?symbols=beginWork');
+    expect(one.reasonCode).toBe('too-few-symbols');
+    expect(one.reason).toMatch(/at least two symbols/);
+
+    const apart = await getFlow('?symbols=bootstrap,orphanHandler');
+    expect(apart.reasonCode).toBe('not-connected');
+    expect(apart.reason).toMatch(/do not call one another/);
   });
 
   it('walks past an overload in a test file and reports the ambiguity', async () => {
@@ -590,6 +607,7 @@ describe('GET /api/flow — a trail read as a flow', () => {
     expect(payload.flows).toEqual([]);
     expect(payload.unresolved).toEqual(['method:gone', 'method:also-gone']);
     expect(payload.reason).toMatch(/still in the index/);
+    expect(payload.reasonCode).toBe('trail-gone');
   });
 });
 

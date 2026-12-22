@@ -216,6 +216,8 @@ export interface WireSource {
   lines?: string[];
   truncated?: boolean;
   reason?: string;
+  /** Stable reason id for localized source copy; optional for older adapters. */
+  reasonCode?: SourceReasonCode;
   /**
    * The same lines, classified by the server's tree-sitter parse — one entry
    * per line, each a list of `[classId, text]` pairs indexed into `classes`.
@@ -310,6 +312,8 @@ export interface WireFileCodePayload {
   };
   drift: boolean;
   reason?: string;
+  /** Stable reason id for localized source copy; optional for older adapters. */
+  reasonCode?: SourceReasonCode;
   outline: WireList<WireOutlineEntry>;
   calls: WireList<WireFileCall>;
   outside: WireList<WireFileOutsideRef>;
@@ -506,6 +510,8 @@ export interface WireFlowSource {
   highlight?: WireHighlight;
   drift: boolean;
   reason?: string;
+  /** Stable reason id for the viewer's localized source note. */
+  reasonCode?: 'drift' | 'unreadable';
 }
 
 /** The call site a card is opened at — the identifier drawn as an accent link. */
@@ -591,6 +597,10 @@ export interface WireFlowPayload {
   unresolved: string[];
   /** Why there is no flow, when there is none. */
   reason: string | null;
+  /** Stable reason id for the viewer's localized explanation. */
+  reasonCode?: FlowReasonCode | null;
+  /** Values the localized explanation needs; never protocol labels. */
+  reasonParams?: Record<string, string | number>;
   index: { lastIndexedAt: number | null; edges: number; files: number };
   timing: { elapsedMs: number };
 }
@@ -1024,6 +1034,8 @@ export interface WireTrails {
   /** Writes are off. Save and Delete are hidden, and the screen says why. */
   readOnly: boolean;
   readOnlyReason: string | null;
+  /** Stable id for the viewer's built-in read-only explanation. */
+  readOnlyCode?: 'read-only';
   /** Project-relative directory the files live in. */
   directory: string;
   /** Files in that directory that were not readable trails. */
@@ -1036,3 +1048,21 @@ export interface WireTrails {
   /** The id just removed, on the answer to a delete. */
   deleted?: string;
 }
+
+/** Stable reason ids the server may attach to source payloads. */
+export type SourceReasonCode =
+  | 'too-large'
+  | 'drift'
+  | 'unreadable'
+  | 'missing-on-disk'
+  | 'drift-omitted'
+  | 'drift-current'
+  | 'drift-current-empty';
+
+/** Stable reason ids the server may attach to flow payloads. */
+export type FlowReasonCode =
+  | 'unresolved'
+  | 'trail-gone'
+  | 'no-directed-path'
+  | 'too-few-symbols'
+  | 'not-connected';

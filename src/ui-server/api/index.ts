@@ -90,7 +90,12 @@ export type {
   WireFileCall,
   WireFileOutsideRef,
 } from './filecode';
-export { EventHub, MAX_EVENT_FILES, HEARTBEAT_MS } from './events';
+export {
+  EventHub,
+  MAX_EVENT_FILES,
+  HEARTBEAT_MS,
+  classifyDegradedReason,
+} from './events';
 export type {
   WireEvent,
   WireEventHello,
@@ -98,6 +103,8 @@ export type {
   WireEventIndex,
   WireEventDegraded,
   WireIndexRevision,
+  DegradedCode,
+  DegradedReason,
 } from './events';
 export type {
   WireMapPayload,
@@ -160,6 +167,8 @@ export interface GraphApiOptions {
   readOnly?: boolean;
   /** The sentence shown in place of Save. Defaults to a generic one. */
   readOnlyReason?: string;
+  /** Stable id used to localize the built-in read-only sentence. */
+  readOnlyCode?: 'read-only';
 }
 
 /** What `GET /api` answers: the endpoint list, for anyone poking at it by hand. */
@@ -250,6 +259,13 @@ export function createGraphApi(options: GraphApiOptions): GraphApi {
       options.readOnly === true
         ? options.readOnlyReason ?? 'This viewer is running read-only, so trails cannot be saved.'
         : null,
+    ...(options.readOnly === true
+      ? {
+          readOnlyCode:
+            options.readOnlyCode ??
+            (options.readOnlyReason === undefined ? ('read-only' as const) : undefined),
+        }
+      : {}),
   };
 
   // Async because `/api/source` highlights: everything else answers straight

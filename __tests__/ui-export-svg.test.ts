@@ -220,6 +220,12 @@ describe('truncate', () => {
   it('does not emit a lone ellipsis when there is no room at all', () => {
     expect(truncate('abcdefgh', 7, 12)).toBe('');
   });
+
+  it('measures CJK by display width instead of code units', () => {
+    // Two CJK glyphs are four columns, so 24px at 12px/0.6em holds three.
+    expect(truncate('中文测试', 24, 12)).toBe('中…');
+    expect(truncate('中文测试', 48, 12)).toBe('中文…');
+  });
 });
 
 describe('wrapText', () => {
@@ -233,6 +239,10 @@ describe('wrapText', () => {
 
   it('keeps an over-long word on its own line rather than losing it', () => {
     expect(wrapText('aa supercalifragilistic bb', 8)).toEqual(['aa', 'supercalifragilistic', 'bb']);
+  });
+
+  it('wraps long CJK runs at display columns', () => {
+    expect(wrapText('这是一个很长的中文句子', 8)).toEqual(['这是一个', '很长的中', '文句子']);
   });
 });
 
@@ -314,6 +324,8 @@ describe('flowSvg', () => {
     const synthesized = flow('f2', ['a', 'b']);
     synthesized.hops[1]!.edge = edge({
       synthesized: true,
+      synthesizedBy: 'callback',
+      registeredAt: 'src/wire.ts:88',
       label: 'via callback · registered at src/wire.ts:88',
     });
     const svg = flowSvg(buildFlowLayout([synthesized], 'f2'));
@@ -365,6 +377,17 @@ describe('flowSvg', () => {
     expect(svg).toContain('>end of</text>');
     // …and no arrowhead on it: the absence of a continuation is the finding.
     expect(svg.match(/<polygon/g)).toBeNull();
+  });
+
+  it('renders the end cap and module meta in Chinese when asked', () => {
+    const capped = flow('f5-zh', ['dispatch'], { boundary: null });
+    capped.boundary = boundary({ node: capped.hops[0]!.node });
+    const svg = flowSvg(buildFlowLayout([capped], 'f5-zh', 'zh-CN'), {
+      locale: 'zh-CN',
+    });
+    expect(svg).toContain('图谱到此为止。');
+    expect(svg).toContain('键 save');
+    expect(svg).toContain('1 个候选目标');
   });
 
   it('gives the cap room for the lines it really wraps to', () => {
@@ -448,6 +471,13 @@ describe('mapSvg', () => {
     expect(svg).toContain('>1218 symbols · 54 files</text>');
     // Tests were filtered out of the layout, so they are not in the image.
     expect(svg).not.toContain('>__tests__</text>');
+  });
+
+  it('renders module meta labels in Chinese when asked', () => {
+    const zh = buildMapLayout(payload, { includeTests: false, locale: 'zh-CN' });
+    const svg = mapSvg(zh, { locale: 'zh-CN' });
+    expect(svg).toContain('>1218 个符号 · 54 个文件</text>');
+    expect(svg).toContain('>入口</text>');
   });
 
   it('exports the weight bar the canvas draws, scaled the same way', () => {

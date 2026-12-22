@@ -5,6 +5,8 @@
  * --press fill so a class reads as a box and a function as an outline.
  */
 
+import { t, type Locale, type MessageKey } from './i18n';
+
 /** NodeKind values the engine emits (src/types.ts). */
 export const KIND_LETTER: Record<string, string> = {
   function: 'ƒ',
@@ -44,7 +46,38 @@ export function kindLetter(kind: string | null | undefined): string {
 }
 
 /** Human wording for the kind, as shown next to a symbol's name. */
-export function kindWord(kind: string | null | undefined): string {
-  if (!kind) return 'symbol';
-  return kind.replace(/_/g, ' ');
+const KIND_MESSAGE: Record<string, MessageKey> = {
+  symbol: 'kind.symbol',
+  function: 'kind.function',
+  method: 'kind.method',
+  class: 'kind.class',
+  interface: 'kind.interface',
+  struct: 'kind.struct',
+  type_alias: 'kind.type_alias',
+  enum: 'kind.enum',
+  enum_member: 'kind.enum_member',
+  constant: 'kind.constant',
+  variable: 'kind.variable',
+  property: 'kind.property',
+  field: 'kind.field',
+  file: 'kind.file',
+  route: 'kind.route',
+  component: 'kind.component',
+  namespace: 'kind.namespace',
+  module: 'kind.module',
+  trait: 'kind.trait',
+  union: 'kind.union',
+  protocol: 'kind.protocol',
+  parameter: 'kind.parameter',
+  import: 'kind.import',
+  export: 'kind.export',
+};
+
+export function kindWord(
+  kind: string | null | undefined,
+  locale: Locale = 'en'
+): string {
+  if (!kind) return t(locale, 'kind.symbol');
+  const key = KIND_MESSAGE[kind];
+  return key ? t(locale, key) : kind.replace(/_/g, ' ');
 }

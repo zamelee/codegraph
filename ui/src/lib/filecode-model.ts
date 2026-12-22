@@ -31,6 +31,7 @@ import type {
   WireOutlineEntry,
 } from './api';
 import { lastSegment, relationWords, synthesizedBy, type LineRef } from './symbol-model';
+import { t, type Locale } from './i18n';
 
 /* ------------------------------------------------------------- constants -- */
 
@@ -214,7 +215,10 @@ export function ownerAt(outline: readonly WireOutlineEntry[], line: number): str
  *   per symbol, and are what keeps a line calling `console.log` from showing an
  *   empty gutter that reads as "nothing happens here".
  */
-export function buildFileRefs(payload: WireFileCodePayload): Map<number, LineRef[]> {
+export function buildFileRefs(
+  payload: WireFileCodePayload,
+  locale: Locale = 'en'
+): Map<number, LineRef[]> {
   const byLine = new Map<number, LineRef[]>();
   const add = (line: number, ref: LineRef): void => {
     const bucket = byLine.get(line);
@@ -225,7 +229,7 @@ export function buildFileRefs(payload: WireFileCodePayload): Map<number, LineRef
   for (const call of payload.calls.items) {
     const relation = call.relation;
     const ident = lastSegment(relation.node.name);
-    const words = relationWords(relation);
+    const words = relationWords(relation, locale);
     const covered = new Set<number>();
     for (const edge of relation.edges) {
       if (!edge.line) continue;
@@ -237,9 +241,13 @@ export function buildFileRefs(payload: WireFileCodePayload): Map<number, LineRef
         uncertain: relation.uncertain,
         outside: false,
         title:
-          `${words[0] || 'calls'} ${relation.node.qualifiedName} — ${relation.node.file}:${relation.node.line}` +
-          (edge.confidence != null ? ` · confidence ${edge.confidence}` : '') +
-          (edge.resolvedBy ? ` · resolved by ${edge.resolvedBy}` : ''),
+          `${words[0] || t(locale, 'symbol.callsWord')} ${relation.node.qualifiedName} — ${relation.node.file}:${relation.node.line}` +
+          (edge.confidence != null
+            ? ` · ${t(locale, 'symbol.confidence', { value: edge.confidence })}`
+            : '') +
+          (edge.resolvedBy
+            ? ` · ${t(locale, 'symbol.resolvedBy', { value: edge.resolvedBy })}`
+            : ''),
       });
     }
     for (const line of relation.lines) {
@@ -250,23 +258,23 @@ export function buildFileRefs(payload: WireFileCodePayload): Map<number, LineRef
         targetId: relation.node.id,
         uncertain: relation.uncertain,
         outside: false,
-        title: `${words[0] || 'calls'} ${relation.node.qualifiedName} — ${relation.node.file}:${relation.node.line}`,
+        title: `${words[0] || t(locale, 'symbol.callsWord')} ${relation.node.qualifiedName} — ${relation.node.file}:${relation.node.line}`,
       });
     }
   }
 
-  for (const ref of payload.outside.items) add(ref.line, outsideRef(ref));
+  for (const ref of payload.outside.items) add(ref.line, outsideRef(ref, locale));
   return byLine;
 }
 
-function outsideRef(ref: WireFileOutsideRef): LineRef {
+function outsideRef(ref: WireFileOutsideRef, locale: Locale): LineRef {
   return {
     ident: ref.name,
     col: ref.col,
     targetId: null,
     uncertain: false,
     outside: true,
-    title: `${ref.name} is not in the index — nothing here resolves it`,
+    title: t(locale, 'symbol.outsideTitle', { name: ref.name }),
   };
 }
 
@@ -303,15 +311,18 @@ export interface FileCallRow {
  * to the source stops being a reading of it — and the connector still runs to
  * the real line, so any displacement is visible rather than silent.
  */
-export function buildFileCallRows(payload: WireFileCodePayload): FileCallRow[] {
+export function buildFileCallRows(
+  payload: WireFileCodePayload,
+  locale: Locale = 'en'
+): FileCallRow[] {
   const rows: FileCallRow[] = payload.calls.items.map((call) => ({
     key: `${call.ownerId}>${call.relation.node.id}`,
     ownerId: call.ownerId,
     call,
     anchor: call.relation.lines[0] ?? null,
     lines: call.relation.lines,
-    words: relationWords(call.relation),
-    via: synthesizedBy(call.relation),
+    words: relationWords(call.relation, locale),
+    via: synthesizedBy(call.relation, locale),
     top: 0,
   }));
 
@@ -481,7 +492,9 @@ export function arcsInRange(arcs: readonly FileArc[], first: number, last: numbe
 /* --------------------------------------------------------------- header -- */
 
 /** `209 calls within this file` / `no calls stay inside this file`. */
-export function arcSummary(count: number): string {
-  if (count === 0) return 'No calls in this file reach another symbol in it.';
-  return `${count} ${count === 1 ? 'call stays' : 'calls stay'} within this file`;
+export function arcSummary(count: number, locale: Locale = 'en'): string {
+  if (count === 0) return t(locale, 'file.arc.none');
+  return t(locale, count === 1 ? 'file.arc.stays' : 'file.arc.stayMany', {
+    count,
+  });
 }

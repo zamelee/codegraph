@@ -45,6 +45,8 @@ import type {
   WireSymbolPayload,
   WireTrails,
 } from './wire';
+import { t } from './i18n';
+import { getLocale } from './locale.svelte';
 
 /* ---------------------------------------------------------------- errors -- */
 
@@ -315,11 +317,12 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): GraphAdapte
       response = await doFetch(`${base}${path}`, { ...init, signal });
     } catch (cause) {
       if (signal?.aborted) throw cause;
+      const locale = getLocale();
       throw new ApiFailure(
         0,
         'unreachable',
-        'The codegraph ui server is not answering.',
-        'It may have been stopped — restart it with `codegraph ui` and reload this page.'
+        t(locale, 'common.serverUnreachable'),
+        t(locale, 'common.serverUnreachableHint')
       );
     }
 
@@ -329,7 +332,8 @@ export function createHttpAdapter(options: HttpAdapterOptions = {}): GraphAdapte
       throw new ApiFailure(
         response.status,
         failure.code ?? 'error',
-        failure.error ?? `The server answered ${response.status}.`,
+        failure.error ??
+          t(getLocale(), 'common.serverAnsweredStatus', { status: response.status }),
         failure.hint ?? null
       );
     }

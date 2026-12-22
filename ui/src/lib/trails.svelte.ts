@@ -19,7 +19,10 @@
  */
 
 import { canWriteTrails, deleteTrail, fetchTrails, saveTrail, type WireTrail, type WireTrails } from './api';
+import { t } from './i18n';
+import { getLocale } from './locale.svelte';
 import type { TrailHop } from './trail-codec';
+import { trailsReadOnlyReason } from './trails-model';
 
 let payload = $state<WireTrails | null>(null);
 /** Null until the first attempt settles — the section says "reading" until then. */
@@ -98,8 +101,11 @@ export const trails = {
    * write at all, which has nothing to say for itself.
    */
   get readOnlyReason(): string | null {
-    if (payload?.readOnly) return payload.readOnlyReason ?? 'This viewer is running read-only.';
-    if (!canWriteTrails()) return 'This viewer cannot save trails.';
+    const locale = getLocale();
+    if (payload?.readOnly) {
+      return trailsReadOnlyReason(payload, locale) ?? t(locale, 'common.readOnlyViewer');
+    }
+    if (!canWriteTrails()) return t(locale, 'common.cannotSaveTrails');
     return null;
   },
   /** Where the files live, project-relative. Null until known. */

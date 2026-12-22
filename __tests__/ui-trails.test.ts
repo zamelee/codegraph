@@ -50,6 +50,8 @@ let api: GraphApi;
 let server: UiServerHandle;
 let readOnlyApi: GraphApi;
 let readOnlyServer: UiServerHandle;
+let defaultReadOnlyApi: GraphApi;
+let defaultReadOnlyServer: UiServerHandle;
 
 interface CallOptions {
   method?: string;
@@ -243,6 +245,7 @@ export function retired(): string {
     projectRoot,
     readOnly: true,
     readOnlyReason: 'This viewer was started with --read-only, so trails cannot be saved.',
+    readOnlyCode: 'read-only',
   });
   readOnlyServer = await startUiServer({
     projectRoot,
@@ -250,13 +253,23 @@ export function retired(): string {
     port: 0,
     api: readOnlyApi.handler,
   });
+
+  defaultReadOnlyApi = createGraphApi({ projectRoot, readOnly: true });
+  defaultReadOnlyServer = await startUiServer({
+    projectRoot,
+    viewerDir,
+    port: 0,
+    api: defaultReadOnlyApi.handler,
+  });
 }, 120_000);
 
 afterAll(async () => {
   api?.close();
   readOnlyApi?.close();
+  defaultReadOnlyApi?.close();
   await server?.close();
   await readOnlyServer?.close();
+  await defaultReadOnlyServer?.close();
   if (tempDir && fs.existsSync(tempDir)) fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
@@ -665,7 +678,13 @@ describe('the write boundary', () => {
     expect(list.status).toBe(200);
     expect(list.body.readOnly).toBe(true);
     expect(list.body.readOnlyReason).toContain('--read-only');
+    expect(list.body.readOnlyCode).toBe('read-only');
     expect(list.body.trails.length).toBeGreaterThan(0);
+
+    const generic = await callOn(defaultReadOnlyServer.port, '/api/trails');
+    expect(generic.body.readOnly).toBe(true);
+    expect(generic.body.readOnlyCode).toBe('read-only');
+    expect(generic.body.readOnlyReason).toMatch(/running read-only/);
 
     const save = await callOn(readOnlyServer.port, '/api/trails', {
       method: 'POST',
@@ -678,6 +697,13 @@ describe('the write boundary', () => {
       method: 'DELETE',
     });
     expect(remove.status).toBe(403);
+  });
+
+  it('tags the default read-only sentence with a stable id', async () => {
+    const generic = await callOn(defaultReadOnlyServer.port, '/api/trails');
+    expect(generic.body.readOnly).toBe(true);
+    expect(generic.body.readOnlyCode).toBe('read-only');
+    expect(generic.body.readOnlyReason).toMatch(/running read-only/);
   });
 });
 

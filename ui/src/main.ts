@@ -9,8 +9,11 @@ import './app.css';
 
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { initLocale } from './lib/locale.svelte';
 
 const target = document.getElementById('app');
 if (!target) throw new Error('codegraph ui: #app host element is missing from index.html');
+
+initLocale();
 
 export default mount(App, { target });

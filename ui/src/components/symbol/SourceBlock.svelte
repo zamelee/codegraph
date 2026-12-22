@@ -19,6 +19,8 @@
   import { tokenClass, type Token } from '../../lib/highlight';
   import { assignRefs, type CodeBlock, type LineRef } from '../../lib/symbol-model';
   import { hot } from '../../lib/focus.svelte';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     block: CodeBlock;
@@ -34,6 +36,7 @@
   }
 
   let { block, tokens, refs, defLine, defName, highlight, onfollow }: Props = $props();
+  let locale = $derived(getLocale());
 
   interface Part {
     text: string;
@@ -110,7 +113,7 @@
 <div class="code">
   {#each chunks as chunk (chunk.lines[0]?.n ?? -1)}
     {#if chunk.gapBefore > 0}
-      <div class="gap">⋯ {chunk.gapBefore} lines without calls</div>
+      <div class="gap">{t(locale, 'symbol.sourceGapCalls', { count: chunk.gapBefore })}</div>
     {/if}
     {#each chunk.lines as line (line.n)}
       <div class="ln" class:hot={isHot(line)} data-line={line.n}>
@@ -145,7 +148,7 @@
   {/each}
 
   {#if block.tailGap > 0}
-    <div class="gap">⋯ {block.tailGap} more lines</div>
+    <div class="gap">{t(locale, 'symbol.sourceGapMore', { count: block.tailGap })}</div>
   {/if}
 </div>
 

@@ -11,7 +11,9 @@
 <script lang="ts">
   import KindGlyph from '../KindGlyph.svelte';
   import { fileHref } from '../../lib/navigation';
-  import { kindPhrase, plural } from '../../lib/symbol-model';
+  import { kindPhrase } from '../../lib/symbol-model';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t, tCountUnit } from '../../lib/i18n';
   import type {
     WireNodeDetail,
     WireNodeRef,
@@ -35,6 +37,7 @@
 
   let { payload, onopen, relationChips = true }: Props = $props();
 
+  let locale = $derived(getLocale());
   let node = $derived<WireNodeDetail>(payload.node);
   let tests = $derived(payload.tests);
 
@@ -58,7 +61,12 @@
   let typeChips = $derived(payload.typesUsed.slice(0, TYPE_CHIP_LIMIT));
 
   function relationWord(relation: WireRelation): string {
-    return relation.edgeKinds.includes('implements') ? 'implements' : 'extends';
+    return t(
+      locale,
+      relation.edgeKinds.includes('implements')
+        ? 'symbol.relation.implements'
+        : 'symbol.relation.extends'
+    );
   }
 
   /**
@@ -70,18 +78,23 @@
     if (tests.reached) {
       return {
         warn: false,
-        text: `Reached by tests · ${plural(tests.fileCount, 'file')} within ${tests.hopsSearched} hop${tests.hopsSearched === 1 ? '' : 's'}`,
+        text: t(locale, 'symbol.test.reached', {
+          files: tCountUnit(locale, 'files', tests.fileCount),
+          hops: tCountUnit(locale, 'hops', tests.hopsSearched),
+        }),
         title: tests.files.join(', '),
       };
     }
     return {
       warn: true,
       text: tests.exhaustive
-        ? `No test reaches this within ${tests.hopsSearched} caller hops`
-        : 'No test calls this directly',
+        ? t(locale, 'symbol.test.noneWithin', {
+            hops: tCountUnit(locale, 'hops', tests.hopsSearched),
+          })
+        : t(locale, 'symbol.test.noneDirect'),
       title: tests.exhaustive
-        ? 'No test file reaches this symbol within the caller hops searched.'
-        : 'The caller search ran out of budget — only direct callers were checked.',
+        ? t(locale, 'symbol.test.reachedTitle')
+        : t(locale, 'symbol.test.noneTitle'),
     };
   });
 </script>
@@ -89,26 +102,28 @@
 <div class="card-h">
   <KindGlyph kind={node.kind} titled />
   <h1>{node.name}</h1>
-  <span class="kindword">{kindPhrase(node)}</span>
+  <span class="kindword">{kindPhrase(node, locale)}</span>
   <span class="loc mono">
     <a href={fileHref(node.file, { line: node.line })}>{node.file}</a>:{node.line}–{node.endLine}
-    · {plural(node.lines, 'line')}
+    · {tCountUnit(locale, 'lines', node.lines)}
   </span>
 </div>
 
 {#if payload.ancestors.length > 0}
   <div class="parents mono">
-    in {#each payload.ancestors as ancestor, i (ancestor.id)}{#if i > 0}<span class="sep"> › </span
+    {t(locale, 'symbol.in')} {#each payload.ancestors as ancestor, i (ancestor.id)}{#if i > 0}<span class="sep"> › </span
         >{/if}<button type="button" onclick={() => onopen(ancestor)}>{ancestor.name}</button
       >{/each}
   </div>
 {/if}
 
 <div class="badges">
-  {#if node.exported}<span class="badge">exported</span>{/if}
+  {#if node.exported}<span class="badge">{t(locale, 'symbol.exported')}</span>{/if}
   {#if payload.counts.hub}
-    <span class="badge hub" title="Changing this reaches a lot of the repo">
-      hub · {plural(payload.counts.callers, 'caller')}
+    <span class="badge hub" title={t(locale, 'symbol.hubTitle')}>
+      {t(locale, 'symbol.hub', {
+        callers: tCountUnit(locale, 'callers', payload.counts.callers),
+      })}
     </span>
   {/if}
   <span class="badge" class:warn={testBadge.warn} title={testBadge.title}>
@@ -138,7 +153,12 @@
     {/if}
     {#if subtypes.length > 0}
       <span>
-        {subtypes[0]?.edgeKinds.includes('implements') ? 'implemented by' : 'extended by'}
+        {t(
+          locale,
+          subtypes[0]?.edgeKinds.includes('implements')
+            ? 'symbol.relation.implementedBy'
+            : 'symbol.relation.extendedBy'
+        )}
         {#each subtypes as relation (relation.node.id)}
           <button type="button" class="chip" onclick={() => onopen(relation.node)}>
             {relation.node.name}
@@ -148,7 +168,7 @@
     {/if}
     {#if typeChips.length > 0}
       <span>
-        uses types
+        {t(locale, 'symbol.relation.usesTypes')}
         {#each typeChips as relation (relation.node.id)}
           <button type="button" class="chip" onclick={() => onopen(relation.node)}>
             {relation.node.name}
@@ -173,7 +193,6 @@
   .card-h h1 {
     margin: 0;
     font: 600 20px/1.2 var(--mono);
-    letter-spacing: -0.01em;
   }
 
   .kindword {

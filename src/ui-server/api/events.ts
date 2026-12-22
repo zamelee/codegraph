@@ -88,6 +88,46 @@ const SOURCE_DEBOUNCE_MS = 500;
 
 /* --------------------------------------------------------------- the wire -- */
 
+export type DegradedCode =
+  | 'watch-exhausted'
+  | 'root-gone'
+  | 'lock-held'
+  | 'sync-failed';
+
+export interface DegradedReason {
+  code: DegradedCode;
+  params?: Record<string, string | number>;
+}
+
+/**
+ * Classify the watcher's fixed degrade messages into stable ids.
+ *
+ * `WatchOptions.onDegraded` stays a one-argument callback for compatibility.
+ * The browser needs structured pieces (notably the underlying sync error) to
+ * translate without guessing at a sentence, so this is the single mapping.
+ */
+export function classifyDegradedReason(reason: string): DegradedReason | null {
+  if (reason.startsWith('OS watch/file limit exhausted;')) {
+    return { code: 'watch-exhausted' };
+  }
+  if (reason.startsWith('The project folder was deleted or moved away while watched;')) {
+    return { code: 'root-gone' };
+  }
+  if (reason.startsWith('CodeGraph file lock held by another process past the retry budget;')) {
+    return { code: 'lock-held' };
+  }
+  const failed = reason.match(
+    /^CodeGraph auto-sync failed (\d+) times in a row;[\s\S]*?Last error: ([\s\S]*)$/
+  );
+  if (failed?.[1] !== undefined && failed[2] !== undefined) {
+    return {
+      code: 'sync-failed',
+      params: { count: Number.parseInt(failed[1], 10), error: failed[2] },
+    };
+  }
+  return null;
+}
+
 export interface WireIndexRevision {
   lastIndexedAt: number | null;
   files: number;
@@ -101,6 +141,10 @@ export interface WireEventHello {
   watching: { source: boolean; index: boolean };
   /** Non-null when live watching has given up; the client must NOT start polling. */
   degraded: string | null;
+  /** Stable id for the built-in degraded sentence. */
+  degradedCode?: DegradedCode | null;
+  /** Values the localized degraded sentence needs. */
+  degradedParams?: Record<string, string | number> | null;
   heartbeatMs: number;
   at: number;
 }
@@ -135,6 +179,10 @@ export interface WireEventIndex {
 export interface WireEventDegraded {
   type: 'degraded';
   reason: string;
+  /** Stable id for the built-in degraded sentence. */
+  degradedCode?: DegradedCode | null;
+  /** Values the localized degraded sentence needs. */
+  degradedParams?: Record<string, string | number> | null;
   at: number;
 }
 
@@ -171,6 +219,8 @@ export class EventHub {
   private sourceUp = false;
   private indexUp = false;
   private degraded: string | null = null;
+  private degradedCode: DegradedCode | null = null;
+  private degradedParams: Record<string, string | number> | null = null;
   private closed = false;
 
   constructor(projectRoot: string, session: GraphSession) {
@@ -240,6 +290,8 @@ export class EventHub {
       index: this.revision,
       watching: { source: this.sourceUp, index: this.indexUp },
       degraded: this.degraded,
+      degradedCode: this.degradedCode,
+      degradedParams: this.degradedParams,
       heartbeatMs: HEARTBEAT_MS,
       at: Date.now(),
     });
@@ -337,9 +389,18 @@ export class EventHub {
       {
         debounceMs: SOURCE_DEBOUNCE_MS,
         onDegraded: (reason) => {
+          const classified = classifyDegradedReason(reason);
           this.degraded = reason;
+          this.degradedCode = classified?.code ?? null;
+          this.degradedParams = classified?.params ?? null;
           this.sourceUp = false;
-          this.broadcast({ type: 'degraded', reason, at: Date.now() });
+          this.broadcast({
+            type: 'degraded',
+            reason,
+            degradedCode: this.degradedCode,
+            degradedParams: this.degradedParams,
+            at: Date.now(),
+          });
         },
       }
     );

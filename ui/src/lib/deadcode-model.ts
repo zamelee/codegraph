@@ -12,9 +12,38 @@
  * collapsed panel is a screen that gets somebody to delete a route handler.
  */
 
-import { plural } from './symbol-model';
+import { t, tCount, type Locale } from './i18n';
 import { kindWord } from './kinds';
-import type { WireDeadCode, WireDeadCodeGroup, WireDeadCodeRow } from './wire';
+import type {
+  WireDeadCode,
+  WireDeadCodeExclusion,
+  WireDeadCodeGroup,
+  WireDeadCodeRow,
+} from './wire';
+
+const EXCLUSION_KEYS: Record<
+  WireDeadCodeExclusion['reason'],
+  Parameters<typeof t>[1]
+> = {
+  tests: 'dead.exclusion.tests',
+  generated: 'dead.exclusion.generated',
+  exported: 'dead.exclusion.exported',
+  exportsUnknown: 'dead.exclusion.exportsUnknown',
+  declarations: 'dead.exclusion.declarations',
+  decorated: 'dead.exclusion.decorated',
+  overriding: 'dead.exclusion.overriding',
+  hooks: 'dead.exclusion.hooks',
+  implicit: 'dead.exclusion.implicit',
+  vendored: 'dead.exclusion.vendored',
+  testScope: 'dead.exclusion.testScope',
+  markup: 'dead.exclusion.markup',
+  unreachableFile: 'dead.exclusion.unreachableFile',
+  unresolvedName: 'dead.exclusion.unresolvedName',
+  ambiguousName: 'dead.exclusion.ambiguousName',
+  mentioned: 'dead.exclusion.mentioned',
+  unreadable: 'dead.exclusion.unreadable',
+  nested: 'dead.exclusion.nested',
+};
 
 /**
  * The line that is always on screen, whatever the list says.
@@ -23,24 +52,34 @@ import type { WireDeadCode, WireDeadCodeGroup, WireDeadCodeRow } from './wire';
  * "no static reference in the index", which is a strictly weaker claim than
  * "unused", and the difference is the whole risk of acting on it.
  */
-export const DEAD_CODE_CAVEAT =
-  'No static reference in the index — dynamic use is possible.';
+export const DEAD_CODE_CAVEAT = t('en', 'dead.caveat');
 
-/** "symbol" / "symbols" — the noun without its count, for sentences that count twice. */
-function noun(count: number, one: string): string {
-  return count === 1 ? one : `${one}s`;
+/** Localized caveat, for a surface that switches language without reloading. */
+export function deadCodeCaveat(locale: Locale = 'en'): string {
+  return t(locale, 'dead.caveat');
 }
 
 /** The one-line summary above the list. */
-export function deadCodeHeadline(payload: WireDeadCode | null): string {
+export function deadCodeHeadline(payload: WireDeadCode | null, locale: Locale = 'en'): string {
   if (!payload) return '';
   const { rows } = payload;
-  if (rows.total === 0) return 'Nothing on this list.';
+  if (rows.total === 0) return t(locale, 'dead.nothing');
   const lines = payload.groups.reduce((sum, group) => sum + group.lines, 0);
-  const shown = rows.truncated
-    ? `${rows.shown} of ${rows.total} ${noun(rows.total, 'symbol')}`
-    : plural(rows.total, 'symbol');
-  return `${shown} in ${plural(payload.groups.length, 'file')} · ${plural(lines, 'line')}`;
+  return t(locale, rows.truncated ? 'dead.headlineTruncated' : 'dead.headlineFull', {
+    shown: rows.shown,
+    total: rows.total,
+    symbols: tCount(
+      locale,
+      'count.symbols.one',
+      'count.symbols.many',
+      rows.truncated ? rows.shown : rows.total,
+      { count: rows.truncated ? rows.shown : rows.total }
+    ),
+    files: tCount(locale, 'count.files.one', 'count.files.many', payload.groups.length, {
+      count: payload.groups.length,
+    }),
+    lines: tCount(locale, 'count.lines.one', 'count.lines.many', lines, { count: lines }),
+  });
 }
 
 /**
@@ -50,30 +89,57 @@ export function deadCodeHeadline(payload: WireDeadCode | null): string {
  * Twenty rows drawn from twenty candidates and twenty drawn from two and a half
  * thousand are different screens, and only this sentence tells them apart.
  */
-export function deadCodeScale(payload: WireDeadCode | null): string {
+export function deadCodeScale(payload: WireDeadCode | null, locale: Locale = 'en'): string {
   if (!payload || payload.candidates === 0) return '';
-  return `${payload.candidates.toLocaleString()} ${noun(payload.candidates, 'symbol')} in this index carry no incoming reference at all; ${payload.excludedTotal.toLocaleString()} of them were left off this list.`;
+  return t(locale, 'dead.scale', {
+    candidates: payload.candidates.toLocaleString(),
+    excluded: payload.excludedTotal.toLocaleString(),
+  });
 }
 
-/** Each exclusion as "N <label>", biggest first — the sentence under the list. */
-export function exclusionPhrases(payload: WireDeadCode | null): string[] {
+/** Each exclusion as "N <reason>", biggest first — the sentence under the list. */
+export function exclusionPhrases(
+  payload: WireDeadCode | null,
+  locale: Locale = 'en'
+): string[] {
   if (!payload) return [];
-  return payload.excluded.map((entry) => `${entry.count.toLocaleString()} ${entry.label}`);
+  return payload.excluded.map((entry) => {
+    const key = EXCLUSION_KEYS[entry.reason];
+    return key
+      ? t(locale, key, { count: entry.count.toLocaleString() })
+      : `${entry.count.toLocaleString()} ${entry.label}`;
+  });
 }
 
 /** The row's second line: what it is, and what deleting it would remove. */
-export function deadCodeRowMeta(row: WireDeadCodeRow): string {
-  const parts = [kindWord(row.kind), plural(row.lines, 'line')];
+export function deadCodeRowMeta(row: WireDeadCodeRow, locale: Locale = 'en'): string {
+  const parts = [
+    kindWord(row.kind, locale),
+    tCount(locale, 'count.lines.one', 'count.lines.many', row.lines, { count: row.lines }),
+  ];
   if (row.members.total > 0) {
-    parts.push(`${plural(row.members.total, 'member')} unreachable with it`);
+    parts.push(
+      t(
+        locale,
+        row.members.total === 1
+          ? 'dead.unreachableMembers.one'
+          : 'dead.unreachableMembers.many',
+        { count: row.members.total }
+      )
+    );
   }
   return parts.join(' · ');
 }
 
 /** The group header's right-hand count. */
-export function groupMeta(group: WireDeadCodeGroup): string {
-  const parts = [plural(group.rows.length, 'symbol'), plural(group.lines, 'line')];
-  if (group.generated) parts.push('generated');
+export function groupMeta(group: WireDeadCodeGroup, locale: Locale = 'en'): string {
+  const parts = [
+    tCount(locale, 'count.symbols.one', 'count.symbols.many', group.rows.length, {
+      count: group.rows.length,
+    }),
+    tCount(locale, 'count.lines.one', 'count.lines.many', group.lines, { count: group.lines }),
+  ];
+  if (group.generated) parts.push(t(locale, 'dead.generated'));
   return parts.join(' · ');
 }
 
@@ -84,12 +150,16 @@ export function groupMeta(group: WireDeadCodeGroup): string {
  * "nothing survived the filters" are different answers, and the second one
  * points at the toggle that would widen it.
  */
-export function emptyMessage(payload: WireDeadCode): string {
+export function emptyMessage(payload: WireDeadCode, locale: Locale = 'en'): string {
   if (payload.candidates === 0) {
-    return 'Every symbol in this index is referenced by something. Nothing to show.';
+    return t(locale, 'dead.emptyReferenced');
   }
   if (payload.includeExported) {
-    return `Every one of the ${payload.candidates.toLocaleString()} symbols with no incoming reference has a reason to be reachable anyway — see the list of exclusions below.`;
+    return t(locale, 'dead.emptyAllExported', {
+      count: payload.candidates.toLocaleString(),
+    });
   }
-  return `All ${payload.candidates.toLocaleString()} symbols with no incoming reference are either reachable from outside this repository or excluded for the reasons below. Turn on "including exported" to see the ones the index cannot check.`;
+  return t(locale, 'dead.emptyExcluded', {
+    count: payload.candidates.toLocaleString(),
+  });
 }

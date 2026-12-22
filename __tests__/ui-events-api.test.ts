@@ -22,7 +22,11 @@ import * as os from 'os';
 import * as path from 'path';
 import CodeGraph from '../src/index';
 import { createGraphApi, startUiServer, type GraphApi, type UiServerHandle } from '../src/ui-server';
-import { HEARTBEAT_MS, MAX_EVENT_FILES } from '../src/ui-server/api/events';
+import {
+  HEARTBEAT_MS,
+  MAX_EVENT_FILES,
+  classifyDegradedReason,
+} from '../src/ui-server/api/events';
 
 let server: UiServerHandle;
 let api: GraphApi;
@@ -402,6 +406,35 @@ ${ORIGINAL}`);
   });
 });
 
+describe('degraded reason classification', () => {
+  it('classifies every built-in watcher degrade sentence', () => {
+    expect(
+      classifyDegradedReason(
+        'OS watch/file limit exhausted; auto-sync disabled. Run `codegraph sync` (or install git sync hooks) to refresh the graph after changes.'
+      )
+    ).toEqual({ code: 'watch-exhausted' });
+    expect(
+      classifyDegradedReason(
+        'The project folder was deleted or moved away while watched; auto-sync disabled. Run `codegraph sync` once it is back to refresh the graph.'
+      )
+    ).toEqual({ code: 'root-gone' });
+    expect(
+      classifyDegradedReason(
+        'CodeGraph file lock held by another process past the retry budget; auto-sync disabled. Run `codegraph sync` once the other writer finishes (or install git sync hooks) to refresh the graph.'
+      )
+    ).toEqual({ code: 'lock-held' });
+    expect(
+      classifyDegradedReason(
+        'CodeGraph auto-sync failed 4 times in a row; auto-sync disabled. Run `codegraph sync` (or install git sync hooks) to refresh the graph after changes. Last error: disk full'
+      )
+    ).toEqual({ code: 'sync-failed', params: { count: 4, error: 'disk full' } });
+  });
+
+  it('returns null for a custom host sentence', () => {
+    expect(classifyDegradedReason('The host paused watching.')).toBeNull();
+  });
+});
+
 describe('GET /api/source?ondrift=', () => {
   it('omits the slice by default when the file drifted', async () => {
     fs.writeFileSync(fixture('src/greet.ts'), `// a new first line\n${ORIGINAL}`);
@@ -412,6 +445,7 @@ describe('GET /api/source?ondrift=', () => {
       expect(body.lines).toBeUndefined();
       expect(body.highlight).toBeUndefined();
       expect(body.reason).toMatch(/changed on disk/);
+      expect(body.reasonCode).toBe('drift-omitted');
     } finally {
       fs.writeFileSync(fixture('src/greet.ts'), ORIGINAL);
     }
@@ -434,6 +468,7 @@ describe('GET /api/source?ondrift=', () => {
       expect(body.highlight).toBeTruthy();
       expect(body.highlight.lines.length).toBe(body.lines.length);
       expect(body.reason).toMatch(/current lines/);
+      expect(body.reasonCode).toBe('drift-current');
     } finally {
       fs.writeFileSync(fixture('src/greet.ts'), ORIGINAL);
     }
@@ -466,6 +501,7 @@ describe('GET /api/source?ondrift=', () => {
       expect(body.showing).toBe('current');
       expect(body.lines).toEqual([]);
       expect(body.totalLines).toBe(1);
+      expect(body.reasonCode).toBe('drift-current-empty');
     } finally {
       fs.writeFileSync(fixture('src/greet.ts'), ORIGINAL);
     }

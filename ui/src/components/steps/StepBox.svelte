@@ -17,6 +17,8 @@
    */
   import type { MapNodeLayout } from '../../lib/map-model';
   import { kindWord, type ProjectKind, type StepNodeInfo } from '../../lib/steps-model';
+  import { t } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   interface Props {
     info: StepNodeInfo;
@@ -33,21 +35,24 @@
   }
   let { info, project, selected, dimmed, size = null, note = '', onSelect, onStart }: Props = $props();
   const step = $derived(info.step);
+  const locale = $derived(getLocale());
 
   const cutNote = $derived.by(() => {
     switch (step.cut) {
       case 'depth':
-        return ' More happens past the depth of this picture — start here to see it.';
+        return t(locale, 'steps.view.cutDepthTip');
       case 'fan-out':
-        return ' It reaches more than the walk follows from one node.';
+        return t(locale, 'steps.view.cutFanTip');
       case 'folded':
-        return ' The walk folded as much plumbing as it allows from one step.';
+        return t(locale, 'steps.view.cutFoldedTip');
       case 'steps':
-        return ' The picture reached its size limit here.';
+        return t(locale, 'steps.view.cutStepsTip');
       case 'screen':
-        return ` Another ${kindWord('screen', project, step)} — a chapter of its own. Start here to see what happens on it.`;
+        return t(locale, 'steps.view.cutScreenTip', {
+          screen: kindWord('screen', project, step, locale),
+        });
       case 'component':
-        return ' The event lands in a component of another screen — a picture of its own. Start here to see it.';
+        return t(locale, 'steps.view.cutComponentTip');
       default:
         return '';
     }
@@ -70,7 +75,7 @@
     onStart?.(info.id);
   }}
   aria-pressed={selected}
-  title={`${info.label} — ${step.anchor ? 'where this picture starts; ' : ''}${kindWord(step.kind, project, step)}. ${info.sub}.${note ? ` ${note}` : ''}${cutNote}${onStart && !step.anchor ? ' Double-click to start here.' : ''}`}
+  title={`${info.label} — ${step.anchor ? t(locale, 'steps.view.nodeTooltipStart') : ''}${kindWord(step.kind, project, step, locale)}. ${info.sub}.${note ? ` ${note}` : ''}${cutNote}${onStart && !step.anchor ? t(locale, 'steps.view.nodeTooltipStartHere') : ''}`}
 >
   <span class="name"
     >{#if step.anchor}<span class="mark" aria-hidden="true">●</span>{/if}{info.label}{#if step.cut !== null}<span

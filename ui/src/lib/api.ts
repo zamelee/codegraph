@@ -12,6 +12,8 @@
  */
 
 import { ApiFailure, getGraphAdapter } from './adapter';
+import { t } from './i18n';
+import { getLocale } from './locale.svelte';
 import type {
   WireDeadCode,
   WireEntryPoints,
@@ -170,7 +172,9 @@ export function fetchScreens(signal?: AbortSignal): Promise<WireScreensPayload> 
 export function fetchSteps(request: StepsRequest, signal?: AbortSignal): Promise<WireStepsPayload> {
   const adapter = getGraphAdapter();
   if (typeof adapter.steps !== 'function') {
-    return Promise.reject(new ApiFailure(0, 'refused', 'This viewer cannot draw steps.', null));
+    return Promise.reject(
+      new ApiFailure(0, 'refused', t(getLocale(), 'common.cannotDrawSteps'), null)
+    );
   }
   return adapter.steps(request, signal);
 }
@@ -233,7 +237,9 @@ export function saveTrail(
 ): Promise<WireTrails> {
   const adapter = getGraphAdapter();
   if (!adapter.saveTrail) {
-    return Promise.reject(new ApiFailure(0, 'refused', 'This viewer cannot save trails.', null));
+    return Promise.reject(
+      new ApiFailure(0, 'refused', t(getLocale(), 'common.cannotSaveTrails'), null)
+    );
   }
   return adapter.saveTrail(request, signal);
 }
@@ -242,7 +248,9 @@ export function saveTrail(
 export function deleteTrail(id: string, signal?: AbortSignal): Promise<WireTrails> {
   const adapter = getGraphAdapter();
   if (!adapter.deleteTrail) {
-    return Promise.reject(new ApiFailure(0, 'refused', 'This viewer cannot delete trails.', null));
+    return Promise.reject(
+      new ApiFailure(0, 'refused', t(getLocale(), 'common.cannotDeleteTrails'), null)
+    );
   }
   return adapter.deleteTrail(id, signal);
 }

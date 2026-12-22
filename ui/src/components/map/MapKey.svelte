@@ -10,6 +10,8 @@
    * they are, and the side panel's prose is not where anyone looks for a stroke.
    */
 
+  import { t, type Locale } from '../../lib/i18n';
+
   interface Props {
     /** The weight below which a link waits for a selection. */
     minWeight: number;
@@ -19,73 +21,61 @@
     declaredBasis: boolean;
     open: boolean;
     onToggle: (open: boolean) => void;
+    locale: Locale;
   }
-  let { minWeight, thinCount, declaredBasis, open, onToggle }: Props = $props();
+  let { minWeight, thinCount, declaredBasis, open, onToggle, locale }: Props = $props();
 </script>
 
 <div class="legend" class:open>
   <button class="legend-h" onclick={() => onToggle(!open)} aria-expanded={open}>
-    Key <span class="dim">{open ? '▾' : '▸'}</span>
+    {t(locale, 'map.key.title')} <span class="dim">{open ? '▾' : '▸'}</span>
   </button>
   {#if open}
     <div class="legend-body">
       <div class="lrow">
         <span class="k-box mono">src/api</span>
-        <span>A module — one directory, with the symbols and files in it</span>
+        <span>{t(locale, 'map.key.module')}</span>
       </div>
       <div class="lrow">
         <span class="k-box k-weight mono">src/db</span>
-        <span>
-          The bar along the bottom is how much leans on it — files elsewhere that reference
-          straight into it, against the most depended-on box here. The count is on the box
-        </span>
+        <span>{t(locale, 'map.key.weight')}</span>
       </div>
       <div class="lrow">
         <svg width="44" height="12" aria-hidden="true"><path d="M2 6 H42" class="k-line" /></svg>
         <span>
-          Depends on — the box above calls, imports, extends or names a type from the box below.
-          Thicker is more references{declaredBasis
+          {t(locale, 'map.key.depends')}{declaredBasis
             ? ''
-            : '; here the layering had too few imports to trust, so it used raw counts'}
+            : t(locale, 'map.key.dependsFallback')}
         </span>
       </div>
       <div class="lrow">
         <svg width="44" height="12" aria-hidden="true"><path d="M2 6 H42" class="k-line k-back" /></svg>
-        <span>
-          Points back up — the lighter half of a mutual dependency, or a link with no import or
-          declared type behind it. Drawn only while a module it touches is selected
-        </span>
+        <span>{t(locale, 'map.key.back')}</span>
       </div>
       <div class="lrow">
-        <span class="k-label">top / bottom</span>
-        <span>
-          A module sits one layer above everything it depends on, so entry points end up at the top
-          and the foundations — which depend on nothing below — at the bottom
-        </span>
+        <span class="k-label">{t(locale, 'map.key.axis')}</span>
+        <span>{t(locale, 'map.key.axisNote')}</span>
       </div>
       <div class="lrow">
         <span class="k-box k-sel mono">src/api</span>
-        <span>Selected: click a module to bring out its links and list its files; everything more than one hop away fades</span>
+        <span>{t(locale, 'map.key.selected')}</span>
       </div>
       <div class="lrow">
-        <span class="k-label">nothing depends on this</span>
-        <span>No link in the index arrives here — a script, a workflow, an unreferenced corner</span>
+        <span class="k-label">{t(locale, 'map.island')}</span>
+        <span>{t(locale, 'map.key.island')}</span>
       </div>
       <div class="lrow">
         <span class="k-box k-test mono">__tests__</span>
-        <span>More than half its files are tests; off unless you turn tests on</span>
+        <span>{t(locale, 'map.key.test')}</span>
       </div>
       <div class="lrow">
         <span class="k-box k-gen mono">gen</span>
-        <span>Every file in it is tool-generated — nobody wrote it and nobody edits it</span>
+        <span>{t(locale, 'map.key.generated')}</span>
       </div>
       {#if thinCount > 0}
         <div class="lrow">
-          <span class="k-label">{thinCount} hidden</span>
-          <span>
-            Links carrying fewer than {minWeight} references wait until you select a module they
-            touch, so a weak coincidence never draws as a dependency
-          </span>
+          <span class="k-label">{t(locale, 'map.key.hidden', { count: thinCount })}</span>
+          <span>{t(locale, 'map.key.hiddenNote', { minWeight })}</span>
         </div>
       {/if}
     </div>

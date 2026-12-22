@@ -20,6 +20,7 @@
 
 import type { WireFilePayload, WireImportRow, WireOutlineEntry } from './api';
 import { basename } from './symbol-model';
+import { t, tCountUnit, type Locale } from './i18n';
 
 export { basename } from './symbol-model';
 
@@ -186,11 +187,11 @@ export function formatBytes(bytes: number): string {
  * is a row, and a header that disagrees with the list under it is a bug the
  * reader has no way to resolve.
  */
-export function fileMetaLine(payload: WireFilePayload): string {
+export function fileMetaLine(payload: WireFilePayload, locale: Locale = 'en'): string {
   const parts = [payload.file.language, formatBytes(payload.file.size)];
-  parts.push(`${payload.outline.total} ${payload.outline.total === 1 ? 'symbol' : 'symbols'}`);
-  if (payload.file.generated) parts.push('generated');
-  if (payload.file.test) parts.push('test');
+  parts.push(tCountUnit(locale, 'symbols', payload.outline.total));
+  if (payload.file.generated) parts.push(t(locale, 'file.generated'));
+  if (payload.file.test) parts.push(t(locale, 'file.test'));
   return parts.join(' · ');
 }
 

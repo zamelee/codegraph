@@ -11,6 +11,8 @@
   import PaletteRows from './PaletteRows.svelte';
   import { palette } from '../lib/palette.svelte';
   import type { PaletteItem } from '../lib/search-model';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     onpick: (item: PaletteItem) => void;
@@ -20,6 +22,7 @@
 
   let panel: HTMLDivElement | null = $state(null);
   let view = $derived(palette.view);
+  let locale = $derived(getLocale());
 
   $effect(() => {
     const index = palette.selected;
@@ -29,7 +32,13 @@
   });
 </script>
 
-<div class="panel" bind:this={panel} id="palette-panel" role="listbox" aria-label="Search results">
+<div
+  class="panel"
+  bind:this={panel}
+  id="palette-panel"
+  role="listbox"
+  aria-label={t(locale, 'palette.results')}
+>
   {#if view.hint}
     <p class="hint">{view.hint}</p>
   {/if}
@@ -45,7 +54,7 @@
   {#if palette.failure}
     <p class="note">{palette.failure}</p>
   {:else if palette.pending && view.items.length === 0}
-    <p class="note">Searching…</p>
+    <p class="note">{t(locale, 'palette.searching')}</p>
   {:else if view.empty}
     <p class="note">{view.empty}</p>
   {/if}

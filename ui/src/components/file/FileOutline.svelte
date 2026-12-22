@@ -23,6 +23,8 @@
     OUTLINE_VIRTUAL_THRESHOLD,
     type OutlineEntryRow,
   } from '../../lib/file-model';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     rows: OutlineEntryRow[];
@@ -37,6 +39,7 @@
   }
 
   let { rows, total, truncated, scroller, selected = -1, onopen, onhover }: Props = $props();
+  let locale = $derived(getLocale());
 
   let listEl = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
@@ -100,8 +103,8 @@
 </script>
 
 <div class="subh">
-  <span>Outline</span>
-  <span class="n">in source order</span>
+  <span>{t(locale, 'file.outline.title')}</span>
+  <span class="n">{t(locale, 'file.outline.sourceOrder')}</span>
   <span class="n count">{total}</span>
 </div>
 
@@ -117,7 +120,9 @@
       style:padding-left={`${4 + row.indent * 22}px`}
       onclick={() => onopen(row.entry)}
       onmouseenter={() => onhover?.(index)}
-      title={`${row.entry.qualifiedName} — line ${row.entry.line}`}
+      title={`${row.entry.qualifiedName} — ${t(locale, 'file.outline.line', {
+        line: row.entry.line,
+      })}`}
     >
       <KindGlyph kind={row.entry.kind} />
       <span class="nm">{row.entry.name}</span>
@@ -133,15 +138,13 @@
 
 {#if rows.length === 0}
   <div class="note">
-    Nothing was extracted from this file — it holds no symbols the graph
-    recognises, only top-level code, or a language without an extractor.
+    {t(locale, 'file.outline.empty')}
   </div>
 {/if}
 
 {#if truncated}
   <div class="note">
-    Showing {rows.length} of {total} symbols. The rest are in the index; this
-    screen caps what it draws.
+    {t(locale, 'file.outline.truncated', { shown: rows.length, total })}
   </div>
 {/if}
 

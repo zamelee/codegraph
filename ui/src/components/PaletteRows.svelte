@@ -9,6 +9,8 @@
    */
   import KindGlyph from './KindGlyph.svelte';
   import type { Palette, PaletteItem } from '../lib/search-model';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     palette: Palette;
@@ -34,6 +36,7 @@
     onpick,
     onhover,
   }: Props = $props();
+  let locale = $derived(getLocale());
 
   /** Running index into the flat item list, so a row knows its keyboard position. */
   function flatIndex(sectionIndex: number, rowIndex: number): number {
@@ -84,7 +87,12 @@
         </span>
       {:else}
         <KindGlyph kind={item.node.kind} />
-        <span class="mid" title={item.node.generated ? `${item.name} — tool-generated` : undefined}>
+        <span
+          class="mid"
+          title={item.node.generated
+            ? t(locale, 'palette.generated', { name: item.name })
+            : undefined}
+        >
           <!-- Generated code recedes here too: a `.pb.go` stub and the
                hand-written thing beside it must not read the same. -->
           <span class="nm" class:gen={item.node.generated}>{item.name}</span>

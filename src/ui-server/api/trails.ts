@@ -117,6 +117,8 @@ export interface WireTrails {
   /** Writes are off. The viewer hides Save and Delete, and says why. */
   readOnly: boolean;
   readOnlyReason: string | null;
+  /** Stable id for the viewer's built-in read-only sentence. */
+  readOnlyCode?: 'read-only';
   /** Project-relative directory the files live in. The screen names it. */
   directory: string;
   /** Files in that directory that were not readable trails. */
@@ -279,6 +281,8 @@ export interface TrailsOptions {
   /** Writes refused, and the sentence saying why. */
   readOnly: boolean;
   readOnlyReason: string | null;
+  /** Present when `readOnlyReason` is the built-in default. */
+  readOnlyCode?: 'read-only';
 }
 
 export function buildTrails(
@@ -291,6 +295,7 @@ export function buildTrails(
     trails: trails.map((stored) => resolveTrail(cg, stored)),
     readOnly: options.readOnly,
     readOnlyReason: options.readOnlyReason,
+    ...(options.readOnlyCode ? { readOnlyCode: options.readOnlyCode } : {}),
     directory: TRAILS_RELATIVE_DIR,
     skipped,
     bounded: trails.length >= MAX_TRAILS,

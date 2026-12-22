@@ -31,7 +31,8 @@ import type {
   WireEntryTest,
   WireList,
 } from './api';
-import { basename, plural } from './symbol-model';
+import { t, tCountUnit, type Locale } from './i18n';
+import { basename } from './symbol-model';
 
 /* ---------------------------------------------------------------- shapes -- */
 
@@ -96,9 +97,9 @@ export interface EntryPanel {
 /* -------------------------------------------------------------- grouping -- */
 
 /** `src/bin/codegraph.ts` -> `src/bin`; a root file -> `project root`. */
-export function directoryOf(path: string): string {
+export function directoryOf(path: string, locale: Locale = 'en'): string {
   const cut = path.lastIndexOf('/');
-  return cut < 0 ? 'project root' : path.slice(0, cut);
+  return cut < 0 ? t(locale, 'common.projectRoot') : path.slice(0, cut);
 }
 
 /**
@@ -127,7 +128,7 @@ export function groupRows(
 
 /* ------------------------------------------------------------------ rows -- */
 
-export function routeRow(route: WireEntryRoute): EntryRow {
+export function routeRow(route: WireEntryRoute, locale: Locale = 'en'): EntryRow {
   const where = `${basename(route.file)}:${route.line}`;
   return {
     id: `route:${route.routeId}`,
@@ -136,24 +137,36 @@ export function routeRow(route: WireEntryRoute): EntryRow {
     kind: 'route',
     // The handler is the answer to "what serves this URL", so it leads the
     // meta line; the file only says where to find it.
-    meta: route.handlerId ? `${route.handler} · ${where}` : `${route.handler} · not in the index`,
+    meta: route.handlerId
+      ? `${route.handler} · ${where}`
+      : `${route.handler} · ${t(locale, 'entry.notInIndex')}`,
     target: route.handlerId
       ? { type: 'symbol', id: route.handlerId, name: route.handler, kind: route.handlerKind }
       : null,
     // An inline handler has no name of its own to draw a Flow from.
     flowFrom: route.handlerId && !route.inline ? route.handler : null,
-    title: `${route.url} → ${route.handler} (${route.file}:${route.line}), registered at ${route.routeFile}:${route.routeLine}`,
+    title: t(locale, 'entry.routeTitle', {
+      url: route.url,
+      handler: route.handler,
+      file: route.file,
+      line: route.line,
+      routeFile: route.routeFile,
+      routeLine: route.routeLine,
+    }),
   };
 }
 
-export function fileRow(file: WireEntryFile): EntryRow {
+export function fileRow(file: WireEntryFile, locale: Locale = 'en'): EntryRow {
   return {
     id: `file:${file.file}`,
     name: basename(file.file),
     method: null,
     kind: 'file',
-    meta: `${plural(file.calls, 'call')} at module level · reaches ${plural(file.reaches, 'file')}${
-      file.dependents === 0 ? ' · nothing imports it' : ''
+    meta: `${t(locale, 'entry.fileMeta', {
+      calls: tCountUnit(locale, 'calls', file.calls),
+      reaches: tCountUnit(locale, 'files', file.reaches),
+    })}${
+      file.dependents === 0 ? t(locale, 'entry.nothingImportsSuffix') : ''
     }`,
     target: { type: 'file', path: file.file },
     flowFrom: null,
@@ -161,26 +174,29 @@ export function fileRow(file: WireEntryFile): EntryRow {
   };
 }
 
-export function testRow(test: WireEntryTest): EntryRow {
+export function testRow(test: WireEntryTest, locale: Locale = 'en'): EntryRow {
   return {
     id: `test:${test.file}`,
     name: basename(test.file),
     method: null,
     kind: 'file',
-    meta: `exercises ${plural(test.reaches, 'file')} · ${plural(test.refs, 'reference')}`,
+    meta: t(locale, 'entry.testMeta', {
+      reaches: tCountUnit(locale, 'files', test.reaches),
+      refs: tCountUnit(locale, 'references', test.refs),
+    }),
     target: { type: 'file', path: test.file },
     flowFrom: null,
     title: test.file,
   };
 }
 
-export function hubRow(hub: WireEntryHub): EntryRow {
+export function hubRow(hub: WireEntryHub, locale: Locale = 'en'): EntryRow {
   return {
     id: `hub:${hub.id}`,
     name: hub.name,
     method: null,
     kind: hub.kind,
-    meta: `${plural(hub.dependents, 'dependent')} · ${basename(hub.file)}:${hub.line}`,
+    meta: `${tCountUnit(locale, 'dependents', hub.dependents)} · ${basename(hub.file)}:${hub.line}`,
     target: { type: 'symbol', id: hub.id, name: hub.name, kind: hub.kind },
     flowFrom: hub.name,
     title: `${hub.qualifiedName} — ${hub.file}:${hub.line}`,
@@ -190,9 +206,16 @@ export function hubRow(hub: WireEntryHub): EntryRow {
 /* ----------------------------------------------------------------- panel -- */
 
 /** "42 of 208" when the list was cut, "42" when it was not. */
-function countMeta(list: { shown: number; total: number }, floor: boolean): string {
+function countMeta(
+  list: { shown: number; total: number },
+  floor: boolean,
+  locale: Locale = 'en'
+): string {
   if (list.shown >= list.total) return `${list.shown}`;
-  return `${list.shown} of ${floor ? 'at least ' : ''}${list.total}`;
+  return t(locale, floor ? 'entry.countOfAtLeast' : 'entry.countOf', {
+    shown: list.shown,
+    total: list.total,
+  });
 }
 
 /**
@@ -202,11 +225,16 @@ function countMeta(list: { shown: number; total: number }, floor: boolean): stri
  * reader who knows the app is Gin and sees "spring" learns something useful
  * about the index rather than being quietly misled by it.
  */
-export function frameworkPhrase(frameworks: readonly string[]): string {
+export function frameworkPhrase(
+  frameworks: readonly string[],
+  locale: Locale = 'en'
+): string {
   if (frameworks.length === 0) return '';
   if (frameworks.length === 1) return frameworks[0] as string;
-  if (frameworks.length === 2) return `${frameworks[0]} and ${frameworks[1]}`;
-  return `${frameworks.slice(0, -1).join(', ')} and ${frameworks[frameworks.length - 1]}`;
+  const sep = t(locale, 'entry.frameworkJoinSep');
+  const last = t(locale, 'entry.frameworkJoinLast');
+  if (frameworks.length === 2) return `${frameworks[0]}${last}${frameworks[1]}`;
+  return `${frameworks.slice(0, -1).join(sep)}${last}${frameworks[frameworks.length - 1]}`;
 }
 
 function section(
@@ -216,9 +244,10 @@ function section(
   list: WireList<unknown>,
   groups: EntryGroup[],
   floor: boolean,
+  locale: Locale,
   extraMeta = ''
 ): EntrySection {
-  const counts = countMeta(list, floor);
+  const counts = countMeta(list, floor, locale);
   return {
     id,
     title,
@@ -231,7 +260,10 @@ function section(
   };
 }
 
-export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
+export function buildEntryPanel(
+  entries: WireEntryPoints | null,
+  locale: Locale = 'en'
+): EntryPanel {
   if (!entries) return { sections: [], rows: [], empty: null };
   const sections: EntrySection[] = [];
 
@@ -243,14 +275,14 @@ export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
     sections.push(
       section(
         'routes',
-        'Routes',
+        t(locale, 'entry.section.routes'),
         entries.routes.items.items.every((r) => !r.method)
-          ? 'A screen of the app — its path, and the component that renders it.'
-          : 'A request from outside arrives here — the URL, and the symbol that serves it.',
+          ? t(locale, 'entry.section.routesScreenNote')
+          : t(locale, 'entry.section.routesRequestNote'),
         entries.routes.items,
         groupRows(
           entries.routes.items.items.map((route) => ({
-            row: routeRow(route),
+            row: routeRow(route, locale),
             // Grouped by where the URL is REGISTERED, not by where it is
             // served: a router file is the shape a reader already has in mind,
             // and handlers scatter across a package.
@@ -259,7 +291,8 @@ export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
           }))
         ),
         false,
-        frameworkPhrase(entries.frameworks)
+        locale,
+        frameworkPhrase(entries.frameworks, locale)
       )
     );
   }
@@ -268,17 +301,18 @@ export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
     sections.push(
       section(
         'files',
-        'Top-level files with calls',
-        'Statements at the top level of the file — a CLI, a worker entry, a script.',
+        t(locale, 'entry.section.files'),
+        t(locale, 'entry.section.filesNote'),
         entries.files,
         groupRows(
           entries.files.items.map((file) => ({
-            row: fileRow(file),
-            path: directoryOf(file.file),
+            row: fileRow(file, locale),
+            path: directoryOf(file.file, locale),
             file: null,
           }))
         ),
-        true
+        true,
+        locale
       )
     );
   }
@@ -287,17 +321,18 @@ export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
     sections.push(
       section(
         'tests',
-        'Tests',
-        'What already exercises this code, widest reach first.',
+        t(locale, 'entry.section.tests'),
+        t(locale, 'entry.section.testsNote'),
         entries.tests,
         groupRows(
           entries.tests.items.map((test) => ({
-            row: testRow(test),
-            path: directoryOf(test.file),
+            row: testRow(test, locale),
+            path: directoryOf(test.file, locale),
             file: null,
           }))
         ),
-        false
+        false,
+        locale
       )
     );
   }
@@ -306,17 +341,18 @@ export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
     sections.push(
       section(
         'hubs',
-        'Most depended on',
-        'Not where the project starts — where a change radiates furthest.',
+        t(locale, 'entry.section.hubs'),
+        t(locale, 'entry.section.hubsNote'),
         entries.hubs,
         groupRows(
           entries.hubs.items.map((hub) => ({
-            row: hubRow(hub),
+            row: hubRow(hub, locale),
             path: hub.file,
             file: hub.file,
           }))
         ),
-        true
+        true,
+        locale
       )
     );
   }
@@ -326,7 +362,7 @@ export function buildEntryPanel(entries: WireEntryPoints | null): EntryPanel {
     rows: sections.flatMap((s) => s.groups.flatMap((g) => g.rows)),
     empty:
       sections.length === 0
-        ? 'This index has no routes, no file that runs anything at module level, no test that reaches outside itself, and nothing depended on yet.'
+        ? t(locale, 'entry.empty')
         : null,
   };
 }
@@ -357,16 +393,22 @@ export interface EntryMatch {
 export function matchEntries(
   entries: WireEntryPoints | null,
   query: string,
-  limit: number
+  limit: number,
+  locale: Locale = 'en'
 ): EntryMatch[] {
   const needle = query.trim().toLowerCase();
   if (!entries || needle === '') return [];
 
   const pools: Array<[EntryMatch['origin'], EntryRow[]]> = [
-    ['route', entries.routes.routed ? entries.routes.items.items.map(routeRow) : []],
-    ['file', entries.files.items.map(fileRow)],
-    ['test', entries.tests.items.map(testRow)],
-    ['hub', entries.hubs.items.map(hubRow)],
+    [
+      'route',
+      entries.routes.routed
+        ? entries.routes.items.items.map((route) => routeRow(route, locale))
+        : [],
+    ],
+    ['file', entries.files.items.map((file) => fileRow(file, locale))],
+    ['test', entries.tests.items.map((test) => testRow(test, locale))],
+    ['hub', entries.hubs.items.map((hub) => hubRow(hub, locale))],
   ];
 
   const matches: EntryMatch[] = [];
@@ -381,16 +423,19 @@ export function matchEntries(
 }
 
 /** The location column for a palette entry row — where it came from. */
-export function originLabel(origin: EntryMatch['origin']): string {
+export function originLabel(
+  origin: EntryMatch['origin'],
+  locale: Locale = 'en'
+): string {
   switch (origin) {
     case 'route':
-      return 'route';
+      return t(locale, 'entry.originRoute');
     case 'file':
-      return 'runs at module level';
+      return t(locale, 'entry.originFile');
     case 'test':
-      return 'test';
+      return t(locale, 'entry.originTest');
     case 'hub':
-      return 'depended on';
+      return t(locale, 'entry.originHub');
   }
 }
 

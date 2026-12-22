@@ -27,6 +27,8 @@
     trailTitle,
   } from '../lib/trails-model';
   import type { WireTrail } from '../lib/api';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     /** Heading text. The empty screen and the entry-points panel word it alike. */
@@ -34,7 +36,9 @@
     /** Render nothing at all when there are no saved trails (the empty screen). */
     hideWhenEmpty?: boolean;
   }
-  let { title = 'Saved trails', hideWhenEmpty = true }: Props = $props();
+  let { title, hideWhenEmpty = true }: Props = $props();
+  let locale = $derived(getLocale());
+  let titleText = $derived(title ?? t(locale, 'trails.title'));
 
   $effect(() => {
     void trails.ensure();
@@ -92,9 +96,9 @@
 </script>
 
 {#if !(hideWhenEmpty && list.length === 0 && trails.failure === null)}
-  <section class="trails" aria-label={title}>
+  <section class="trails" aria-label={titleText}>
     <div class="head">
-      <h3>{title}</h3>
+      <h3>{titleText}</h3>
       {#if trails.directory}
         <span class="where">{trails.directory}</span>
       {/if}
@@ -103,11 +107,12 @@
     {#if trails.failure}
       <p class="msg err">{trails.failure}</p>
     {:else if !trails.settled}
-      <p class="msg">Reading saved trails…</p>
+      <p class="msg">{t(locale, 'trails.reading')}</p>
     {:else if list.length === 0}
       <p class="msg">
-        No saved trails yet. Walk a path through the code, then press
-        <strong>Save trail</strong> on the trail bar to keep it.
+        {t(locale, 'trails.emptyBefore')}
+        <strong>{t(locale, 'trailbar.saveTrail')}</strong>
+        {t(locale, 'trails.emptyAfter')}
         {#if trails.readOnlyReason}
           <br />{trails.readOnlyReason}
         {/if}
@@ -115,13 +120,13 @@
     {:else}
       <div class="rows">
         {#each list as saved (saved.id)}
-          {@const decay = trailDecay(saved)}
-          {@const opens = trailOpens(saved)}
+          {@const decay = trailDecay(saved, locale)}
+          {@const opens = trailOpens(saved, locale)}
           <div class="row" class:dead={!isOpenable(saved)}>
             <button
               type="button"
               class="pick"
-              title={trailTitle(saved)}
+              title={trailTitle(saved, locale)}
               disabled={!isOpenable(saved)}
               onclick={() => open(saved)}
             >
@@ -130,11 +135,13 @@
                 <span class="nm">{saved.name}</span>
                 {#if saved.note}<span class="note">{saved.note}</span>{/if}
               </span>
-              <span class="meta">{trailMeta(saved)}</span>
+              <span class="meta">{trailMeta(saved, locale)}</span>
             </button>
 
             <div class="acts">
-              <button type="button" class="act" onclick={() => download(saved)}>Export</button>
+              <button type="button" class="act" onclick={() => download(saved)}>
+                {t(locale, 'trails.export')}
+              </button>
               {#if trails.canSave}
                 <button
                   type="button"
@@ -144,7 +151,9 @@
                   onclick={() => remove(saved)}
                   onblur={() => (confirming = confirming === saved.id ? null : confirming)}
                 >
-                  {confirming === saved.id ? 'Delete?' : 'Delete'}
+                  {confirming === saved.id
+                    ? t(locale, 'trails.deleteConfirm')
+                    : t(locale, 'trails.delete')}
                 </button>
               {/if}
             </div>
@@ -160,7 +169,7 @@
         {/each}
       </div>
       {#if trails.payload?.bounded}
-        <p class="msg">Only the first trails in the directory are listed.</p>
+        <p class="msg">{t(locale, 'trails.bounded')}</p>
       {/if}
     {/if}
   </section>
@@ -207,6 +216,9 @@
   }
 
   .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
     position: relative;
     border-bottom: 1px solid var(--rule-faint);
   }
@@ -215,19 +227,24 @@
     border-bottom: 0;
   }
 
+  .row:hover {
+    background: var(--press);
+  }
+
   .pick {
     display: grid;
     width: 100%;
+    min-width: 0;
     align-items: baseline;
     padding: 6px 10px;
     color: var(--ink);
     gap: 10px;
-    grid-template-columns: 18px 1fr auto;
+    grid-template-columns: 18px minmax(0, 1fr) auto;
     text-align: left;
   }
 
   .pick:hover:not(:disabled) {
-    background: var(--press);
+    background: transparent;
   }
 
   .pick:disabled {
@@ -252,9 +269,7 @@
     font-size: 11.5px;
   }
 
-  /* Room for the actions, which overlay the row's right edge. */
   .meta {
-    padding-right: 96px;
     color: var(--ink-3);
     font-family: var(--mono);
     font-size: 11px;
@@ -262,14 +277,14 @@
   }
 
   /* Always drawn, never revealed on hover: a control that appears when the
-     pointer arrives is one a keyboard reader has to guess at. It recedes to
-     ink-3 instead, which is the same thing done with ink. */
+     pointer arrives is one a keyboard reader has to guess at. It sits in its
+     own grid column so translated labels never overlap the row's meta. */
   .acts {
-    position: absolute;
-    top: 4px;
-    right: 8px;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 4px;
+    padding: 4px 8px 0 0;
   }
 
   .act {
@@ -293,6 +308,7 @@
   }
 
   .decay {
+    grid-column: 1 / -1;
     margin: 0;
     padding: 0 10px 6px 38px;
     color: var(--ink-3);

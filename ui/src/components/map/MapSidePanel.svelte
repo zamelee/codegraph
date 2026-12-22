@@ -13,9 +13,10 @@
 <script lang="ts">
   import ExportButtons from '../ExportButtons.svelte';
   import { fileHref } from '../../lib/navigation';
-  import { plural } from '../../lib/symbol-model';
   import type { WireMapLink, WireMapPayload } from '../../lib/api';
   import type { MapLayout } from '../../lib/map-model';
+  import { t, tCount, tCountUnit, type Locale } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   interface Props {
     payload: WireMapPayload;
@@ -61,12 +62,11 @@
    */
   const DEPTHS = [1, 2, 3, 4] as const;
 
-  function depthLabel(depth: number): string {
-    return depth === 1 ? 'top-level folders' : `${depth} folders deep`;
+  function depthLabel(depth: number, locale: Locale): string {
+    return depth === 1
+      ? t(locale, 'map.side.depth.one')
+      : t(locale, 'map.side.depth.many', { count: depth });
   }
-
-  /** An em dash the mono face has; the select is narrow enough to notice a tofu. */
-  const DASH = '\u2014';
 
   const selectedNode = $derived(
     selected === null ? null : (layout.nodes.find((n) => n.id === selected) ?? null)
@@ -74,6 +74,7 @@
   const selectedModule = $derived(selectedNode?.module ?? null);
   /** Which of the listed files are tool-generated — the rows drawn in ink-4. */
   const generatedFiles = $derived(new Set(selectedModule?.generatedFiles ?? []));
+  let locale = $derived(getLocale());
 
   const dependencies = $derived(
     selected === null
@@ -96,25 +97,23 @@
 </script>
 
 <aside class="mapside">
-  <h2>Architecture map</h2>
-  <p>
-    Derived from the graph, not drawn by hand: each module sits one layer above the modules it
-    depends on, so reading top to bottom follows the dependency direction. Line weight is how many
-    calls, imports and type references cross the link.
-  </p>
+  <h2>{t(locale, 'map.side.title')}</h2>
+  <p>{t(locale, 'map.side.intro')}</p>
 
   <!-- The map is the thing people paste into a README, so the way out sits
        directly under the sentence explaining what it is. -->
   <ExportButtons build={buildSvg} filename={exportName} />
 
   <label class="field">
-    <span>Showing</span>
+    <span>{t(locale, 'map.side.showing')}</span>
     <select
       value={payload.root}
       onchange={(event) => onSelectRoot((event.currentTarget as HTMLSelectElement).value)}
     >
       {#each payload.roots as option (option.root)}
-        <option value={option.root}>{option.label} · {option.files} files</option>
+        <option value={option.root}
+          >{option.label} · {tCountUnit(locale, 'files', option.files)}</option
+        >
       {/each}
     </select>
   </label>
@@ -123,7 +122,7 @@
        draws as one box at the shallowest setting, which is why the default is
        chosen from the repository rather than fixed at 1. -->
   <label class="field">
-    <span>Grouping</span>
+    <span>{t(locale, 'map.side.grouping')}</span>
     <select
       value={chosenDepth === null ? 'auto' : String(chosenDepth)}
       onchange={(event) => {
@@ -131,9 +130,13 @@
         onSelectDepth(value === 'auto' ? null : Number(value));
       }}
     >
-      <option value="auto">automatic {DASH} {depthLabel(payload.depth)}</option>
+      <option value="auto"
+        >{t(locale, 'map.side.autoDepth', {
+          depth: depthLabel(payload.depth, locale),
+        })}</option
+      >
       {#each DEPTHS as option (option)}
-        <option value={String(option)}>{depthLabel(option)}</option>
+        <option value={String(option)}>{depthLabel(option, locale)}</option>
       {/each}
     </select>
   </label>
@@ -144,36 +147,50 @@
       checked={includeTests}
       onchange={(event) => onToggleTests((event.currentTarget as HTMLInputElement).checked)}
     />
-    Include test modules
+    {t(locale, 'map.side.includeTests')}
   </label>
 
   <div class="notes">
     {#if thinCount > 0}
       <p class="dim">
-        {plural(thinCount, 'link')} carrying fewer than {layout.minWeight} references
-        {thinCount === 1 ? 'is' : 'are'} hidden until you select a module {thinCount === 1
-          ? 'it'
-          : 'they'} touch.
+        {tCount(
+          locale,
+          'map.side.thin.one',
+          'map.side.thin.many',
+          thinCount,
+          {
+            links: tCountUnit(locale, 'links', thinCount),
+            min: layout.minWeight,
+          }
+        )}
       </p>
     {/if}
     {#if layout.basis.kind === 'declared'}
       <p class="dim">
-        The layering uses the {layout.basis.declaredLinks} of {layout.basis.totalLinks} links with an
-        import, a qualified name, an inheritance clause or a typed receiver behind them. Bare
-        name matches still count toward line weight, but they do not decide what sits above what.
+        {t(locale, 'map.side.declared', {
+          declared: layout.basis.declaredLinks,
+          total: layout.basis.totalLinks,
+        })}
       </p>
     {:else}
-      <p class="dim">
-        Too few links here carry an import or a declared type, so the layering uses raw reference
-        counts. A name shared by two unrelated modules can move a box.
-      </p>
+      <p class="dim">{t(locale, 'map.side.raw')}</p>
     {/if}
     {#if payload.excluded.uncertainEdges > 0}
       <p class="dim">
-        {plural(payload.excluded.uncertainEdges, 'cross-module reference')} below confidence {payload
-          .excluded.confidenceBelow}
-        {payload.excluded.uncertainEdges === 1 ? 'is' : 'are'} excluded from every count on this
-        screen — they are name-only guesses.
+        {tCount(
+          locale,
+          'map.side.uncertain.one',
+          'map.side.uncertain.many',
+          payload.excluded.uncertainEdges,
+          {
+            refs: tCountUnit(
+              locale,
+              'references',
+              payload.excluded.uncertainEdges
+            ),
+            below: payload.excluded.confidenceBelow,
+          }
+        )}
       </p>
     {/if}
   </div>
@@ -181,20 +198,31 @@
   {#if layout.mutual.length > 0}
     <details>
       <summary>
-        Mutual dependencies
+        {t(locale, 'map.side.mutual')}
         <span class="dim">
-          · {plural(layout.mutual.length, 'pair')} — the lighter direction, dashed when
-          selected
+          · {t(locale, 'map.side.mutualNote', {
+            pairs: tCountUnit(locale, 'pairs', layout.mutual.length),
+          })}
         </span>
       </summary>
       {#each layout.mutual.slice(0, 8) as pair (pair.back.source + pair.back.target)}
         <div class="cyc">
           <b>{pair.back.source}</b> ⇄ {pair.back.target}
-          <span class="dim">({pair.back.count} back-references)</span>
+          <span class="dim"
+            >({tCount(
+              locale,
+              'map.side.backRefs.one',
+              'map.side.backRefs.many',
+              pair.back.count,
+              { count: pair.back.count }
+            )})</span
+          >
         </div>
       {/each}
       {#if layout.mutual.length > 8}
-        <div class="cyc dim">+{layout.mutual.length - 8} more</div>
+        <div class="cyc dim">
+          {t(locale, 'map.side.more', { count: layout.mutual.length - 8 })}
+        </div>
       {/if}
     </details>
   {/if}
@@ -202,9 +230,11 @@
   {#if layout.moduleCycles.length > 0}
     <details>
       <summary>
-        Dependency cycles
+        {t(locale, 'map.side.cycles')}
         <span class="dim">
-          · {plural(layout.moduleCycles.length, 'loop')} of three or more modules
+          · {t(locale, 'map.side.cyclesNote', {
+            loops: tCountUnit(locale, 'loops', layout.moduleCycles.length),
+          })}
         </span>
       </summary>
       {#each layout.moduleCycles.slice(0, 6) as cycle, i (i)}
@@ -216,25 +246,37 @@
   {#if payload.cycles.total > 0}
     <details>
       <summary>
-        Circular imports between files
+        {t(locale, 'map.side.circular')}
         <span class="dim">
-          · {plural(payload.cycles.total, 'group')}
+          · {t(locale, 'map.side.groups', {
+            groups: tCountUnit(locale, 'groups', payload.cycles.total),
+          })}
         </span>
       </summary>
       {#each payload.cycles.items.slice(0, 6) as cycle, i (i)}
         <div class="cyc">
-          <span class="dim">{cycle.size} files ·</span>
+          <span class="dim"
+            >{t(locale, 'map.side.filesInGroup', { count: cycle.size })}</span
+          >
           {cycle.modules.join(', ')}
         </div>
         {#each cycle.files as file (file)}
           <a class="filerow" href={fileHref(file)}>{file}</a>
         {/each}
         {#if cycle.size > cycle.files.length}
-          <div class="cyc dim">+{cycle.size - cycle.files.length} more files in this group</div>
+          <div class="cyc dim">
+            {t(locale, 'map.side.moreFiles', {
+              count: cycle.size - cycle.files.length,
+            })}
+          </div>
         {/if}
       {/each}
       {#if payload.cycles.truncated}
-        <div class="cyc dim">+{payload.cycles.total - payload.cycles.shown} more groups</div>
+        <div class="cyc dim">
+          {t(locale, 'map.side.moreGroups', {
+            count: payload.cycles.total - payload.cycles.shown,
+          })}
+        </div>
       {/if}
     </details>
   {/if}
@@ -243,59 +285,68 @@
     <div class="edgeinfo">
       <div class="head">
         <b class="mono">{selectedModule.id}</b>
-        <button class="clear" onclick={() => onSelect(null)}>clear</button>
+        <button class="clear" onclick={() => onSelect(null)}>
+          {t(locale, 'map.side.clear')}
+        </button>
       </div>
       <p>
-        {plural(selectedModule.symbols, 'symbol')} in {plural(selectedModule.files, 'file')}
+        {t(locale, 'map.side.symbolsInFiles', {
+          symbols: tCountUnit(locale, 'symbols', selectedModule.symbols),
+          files: tCountUnit(locale, 'files', selectedModule.files),
+        })}
         {#if selectedModule.languages.length > 0}
           · {selectedModule.languages.map((l) => `${l.language} ${l.files}`).join(', ')}
         {/if}
         {#if selectedModule.generated > 0}
           · {selectedModule.generated === selectedModule.files
-            ? 'all tool-generated'
-            : `${selectedModule.generated} tool-generated`}
+            ? t(locale, 'map.side.genAll')
+            : t(locale, 'map.side.genPart', { count: selectedModule.generated })}
         {/if}
       </p>
 
       {#if (selectedModule.dependents?.files ?? 0) > 0}
         <p class="reach">
-          <b>{plural(selectedModule.dependents.files, 'file')}</b> outside it, across
-          {plural(selectedModule.dependents.modules, 'module')}, reference straight into it — the
-          floor on what a change here has to be checked against, and the bar along the bottom of
-          the box.
+          {t(locale, 'map.side.reach', {
+            files: tCountUnit(
+              locale,
+              'files',
+              selectedModule.dependents.files
+            ),
+            modules: tCountUnit(
+              locale,
+              'modules',
+              selectedModule.dependents.modules
+            ),
+          })}
         </p>
       {/if}
 
       {#if selectedNode?.island}
-        <p class="island">
-          Nothing in the index depends on this module — no import, call or reference crosses into
-          it. It may be an entry point, or reached in a way the graph cannot see.
-        </p>
+        <p class="island">{t(locale, 'map.side.island')}</p>
       {/if}
 
-      {@render linkList('depends on', dependencies, 'target')}
-      {@render linkList('depended on by', dependents, 'source')}
+      {@render linkList(t(locale, 'map.side.dependsOn'), dependencies, 'target')}
+      {@render linkList(t(locale, 'map.side.dependedOnBy'), dependents, 'source')}
 
-      <div class="pair label">files</div>
+      <div class="pair label">{t(locale, 'map.side.files')}</div>
       {#if files.length > 0}
         {#each files as file (file)}
           <a
             class="filerow"
             class:gen={generatedFiles.has(file)}
             href={fileHref(file)}
-            title={generatedFiles.has(file) ? `${file} — tool-generated` : file}>{file}</a
+            title={generatedFiles.has(file)
+              ? t(locale, 'map.side.generatedTitle', { file })
+              : file}>{file}</a
           >
         {/each}
       {:else}
-        <div class="pair dim">no files in the index for this module</div>
+        <div class="pair dim">{t(locale, 'map.side.noneFiles')}</div>
       {/if}
     </div>
   {:else}
     <div class="edgeinfo">
-      <p class="dim">
-        Hover a link to see what crosses it — the counts by kind and the symbol pairs behind the
-        weight. Click a module to isolate its links and list its files.
-      </p>
+      <p class="dim">{t(locale, 'map.side.hint')}</p>
     </div>
   {/if}
 </aside>
@@ -310,7 +361,7 @@
       </div>
     {/each}
   {:else}
-    <div class="pair dim">nothing</div>
+    <div class="pair dim">{t(locale, 'map.side.nothing')}</div>
   {/if}
 {/snippet}
 

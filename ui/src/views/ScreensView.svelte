@@ -37,6 +37,8 @@
     viaText,
     type ScreensModel,
   } from '../lib/screens-model';
+  import { t, tCount } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   let payload = $state<WireScreensPayload | null>(null);
   let error = $state<string | null>(null);
@@ -48,6 +50,7 @@
   let stage = $state<HTMLDivElement | null>(null);
   /** Svelte Flow's pan and zoom, for turning a pointer position into a point on the canvas. */
   let viewport = $state<Viewport | undefined>(undefined);
+  let locale = $derived(getLocale());
   /** How close, in screen pixels, the pointer must be to a line to mean it. */
   const HOVER_REACH = 10;
 
@@ -96,7 +99,7 @@
   });
 
   const model = $derived<ScreensModel | null>(
-    payload === null || !payload.routed ? null : buildScreensModel(payload)
+    payload === null || !payload.routed ? null : buildScreensModel(payload, locale)
   );
 
   const neighbours = $derived.by(() => {
@@ -265,7 +268,7 @@
   /** The words a panel row puts on its line: the arrow, and the whole condition. */
   function fullText(link: WireScreenLink): string {
     const arriving = selected !== null && link.to === selected && link.from !== selected;
-    return `${arriving ? '←' : '→'} ${whenWords(link.when) || 'always'}`;
+    return `${arriving ? '←' : '→'} ${whenWords(link.when, locale) || t(locale, 'condition.always')}`;
   }
 
   function rowHot(link: WireScreenLink): boolean {
@@ -292,19 +295,21 @@
   <div class="stage" bind:this={stage} role="presentation" onmousemove={onStageMove} onmouseleave={() => (hovered = null)}>
     {#if error !== null}
       <div class="state">
-        <h2>The screens could not be read</h2>
+        <h2>{t(locale, 'screens.errorTitle')}</h2>
         <p>{error}</p>
       </div>
     {:else if loading && payload === null}
-      <div class="state"><p class="dim">Reading screens and transitions…</p></div>
+      <div class="state"><p class="dim">{t(locale, 'screens.loading')}</p></div>
     {:else if payload !== null && !payload.routed}
       <div class="state">
-        <h2>No screen navigation in this graph</h2>
+        <h2>{t(locale, 'screens.unroutedTitle')}</h2>
         <p>
-          This view draws the routes a UI framework binds to components and the navigation calls
-          that reach them. The index has {payload.screens.length === 0 ? 'no routes' : 'routes'} but no
-          navigation between them — it is not an app with screens, or its router is one CodeGraph
-          does not read yet.
+          {t(
+            locale,
+            payload.screens.length === 0
+              ? 'screens.unroutedNoRoutes'
+              : 'screens.unroutedHasRoutes'
+          )}
         </p>
       </div>
     {:else if model !== null}
@@ -337,44 +342,41 @@
            descriptions. Collapsible, remembered per browser. -->
       <div class="legend" class:open={legendOpen}>
         <button class="legend-h" onclick={() => (legendOpen = !legendOpen)} aria-expanded={legendOpen}>
-          Key <span class="dim">{legendOpen ? '▾' : '▸'}</span>
+          {t(locale, 'screens.key.title')} <span class="dim">{legendOpen ? '▾' : '▸'}</span>
         </button>
         {#if legendOpen}
           <div class="legend-body">
             <div class="lrow">
               <svg width="44" height="12" aria-hidden="true"><path d="M2 6 H42" class="k-line" /></svg>
-              <span>Transition — the destination is written at the call</span>
+              <span>{t(locale, 'screens.key.transition')}</span>
             </div>
             <div class="lrow">
               <svg width="44" height="12" aria-hidden="true"><path d="M2 6 H42" class="k-line k-synth" /></svg>
-              <span>Destination inferred from a helper's return value</span>
+              <span>{t(locale, 'screens.key.inferred')}</span>
             </div>
             <div class="lrow">
               <svg width="44" height="12" aria-hidden="true"><path d="M2 6 H42" class="k-line k-back" /></svg>
-              <span>Goes back up the picture (returning) — leaves the top of its box, arrives at the bottom of the other</span>
+              <span>{t(locale, 'screens.key.back')}</span>
             </div>
             <div class="lrow">
               <span class="k-label mono">→ …x</span>
-              <span>
-                The last condition checked before the transition, beside the screen at the other end of
-                the selected screen's line; ← when it arrives there. None = always
-              </span>
+              <span>{t(locale, 'screens.key.label')}</span>
             </div>
             <div class="lrow">
               <span class="k-box mono">/path</span>
-              <span>A screen — its path and the component that renders it</span>
+              <span>{t(locale, 'screens.key.screen')}</span>
             </div>
             <div class="lrow">
               <span class="k-box k-entry mono"><span class="mark">●</span>/</span>
-              <span>The entry screen; each row down is one more transition away</span>
+              <span>{t(locale, 'screens.key.entry')}</span>
             </div>
             <div class="lrow">
               <span class="k-box k-origin mono">fn()</span>
-              <span>Not a screen: shared chrome, or a trigger no screen reaches — a row above what it opens</span>
+              <span>{t(locale, 'screens.key.origin')}</span>
             </div>
             <div class="lrow">
               <span class="k-box k-unreached mono">/path</span>
-              <span>Nothing reaches it from the entry (bottom band)</span>
+              <span>{t(locale, 'screens.key.unreached')}</span>
             </div>
           </div>
         {/if}
@@ -385,12 +387,22 @@
           <div class="mono"><b>{nameOf(hoveredInfo.from)}</b> → {nameOf(hoveredInfo.to)}</div>
           {#each hoveredInfo.links.slice(0, 5) as link (link.id)}
             <div class="tiprow">
-              {#if link.sites.length > 1}<span class="dim">{link.sites.length} ways</span>{/if}
-              <span class="when">{@render words(conditionTokens(link.when))}</span>
-              {#if link.via.length > 0}<span class="mono dim">via {viaText(link)}</span>{/if}
+              {#if link.sites.length > 1}
+                <span class="dim">
+                  {t(locale, 'screens.tip.ways', { count: link.sites.length })}
+                </span>
+              {/if}
+              <span class="when">{@render words(conditionTokens(link.when, locale))}</span>
+              {#if link.via.length > 0}
+                <span class="mono dim">{t(locale, 'screens.tip.via', { via: viaText(link) })}</span>
+              {/if}
             </div>
           {/each}
-          {#if hoveredInfo.links.length > 5}<div class="dim">+{hoveredInfo.links.length - 5} more</div>{/if}
+          {#if hoveredInfo.links.length > 5}
+            <div class="dim">
+              {t(locale, 'screens.tip.more', { count: hoveredInfo.links.length - 5 })}
+            </div>
+          {/if}
         </div>
       {/if}
     {/if}
@@ -408,26 +420,40 @@
                 {selectedInfo.screen.component.name}
               </a>
             {:else if selectedInfo.origin}
-              <span class="sub dim">navigates from outside any screen</span>
+              <span class="sub dim">{t(locale, 'screens.side.origin')}</span>
             {/if}
             {#if selectedInfo.screen}
               <a class="sub dim" href={fileHref(selectedInfo.screen.file)}>{selectedInfo.screen.file}</a>
             {/if}
-            <a class="sub act" href={stepsHref({ anchor: selectedInfo.id })}>What happens here →</a>
+            <a class="sub act" href={stepsHref({ anchor: selectedInfo.id })}
+              >{t(locale, 'screens.side.happens')}</a
+            >
           </div>
-          <button class="clear" onclick={() => (selected = null)}>clear</button>
+          <button class="clear" onclick={() => (selected = null)}>
+            {t(locale, 'screens.side.clear')}
+          </button>
         </div>
         {#if pills !== null && pills.hidden > 0}
           <p class="dim note">
-            {pills.hidden} condition{pills.hidden === 1 ? '' : 's'} not drawn on the picture for want of
-            room — hover a row below to see {pills.hidden === 1 ? 'it' : 'each'} on its line.
+            {tCount(
+              locale,
+              'screens.side.hidden.one',
+              'screens.side.hidden.many',
+              pills.hidden,
+              { count: pills.hidden }
+            )}
           </p>
         {/if}
 
-        <h4>Opens from <span class="dim">{lists.opensFrom.length}</span></h4>
+        <h4>{t(locale, 'screens.side.opensFrom')} <span class="dim">{lists.opensFrom.length}</span></h4>
         {#if lists.opensFrom.length === 0}
           <p class="dim">
-            {selectedInfo.entry ? 'The entry screen — the app starts here.' : 'Nothing in the graph navigates here.'}
+            {t(
+              locale,
+              selectedInfo.entry
+                ? 'screens.side.entryHint'
+                : 'screens.side.nothingReaches'
+            )}
           </p>
         {/if}
         {#each lists.opensFrom as link (link.id)}
@@ -442,12 +468,12 @@
             onfocusout={() => onRowHover(null)}
           >
             <button class="peer mono" onclick={() => (selected = link.from)}>{sentence(link, 'from')}</button>
-            {#if sc.common.length > 0}<div class="when">{@render words(commonTokens(sc.common))}</div>{/if}
-            {#if link.via.length > 0}<div class="via">via {viaText(link)}</div>{/if}
-            {#if sc.rows.length > 1}<div class="ways dim">{sc.rows.length} ways</div>{/if}
+            {#if sc.common.length > 0}<div class="when">{@render words(commonTokens(sc.common, locale))}</div>{/if}
+            {#if link.via.length > 0}<div class="via">{t(locale, 'screens.side.via', { via: viaText(link) })}</div>{/if}
+            {#if sc.rows.length > 1}<div class="ways dim">{t(locale, 'screens.side.ways', { count: sc.rows.length })}</div>{/if}
             {#each sc.rows as row (row.site.file + row.site.line)}
               <div class="scenario" class:many={sc.rows.length > 1}>
-                {#if sc.rows.length > 1}<div class="when">{@render words(restTokens(row.rest, sc.common.length > 0))}</div>{/if}
+                {#if sc.rows.length > 1}<div class="when">{@render words(restTokens(row.rest, sc.common.length > 0, locale))}</div>{/if}
                 <a class="site dim" href={symbolHref(link.via[link.via.length - 1]?.id ?? selectedInfo.id, { line: row.site.line })}
                   >{row.site.method} {row.site.href} · {row.site.file.slice(row.site.file.lastIndexOf('/') + 1)}:{row.site.line}</a
                 >
@@ -456,8 +482,8 @@
           </div>
         {/each}
 
-        <h4>Goes to <span class="dim">{lists.goesTo.length}</span></h4>
-        {#if lists.goesTo.length === 0}<p class="dim">No navigation leaves this screen.</p>{/if}
+        <h4>{t(locale, 'screens.side.goesTo')} <span class="dim">{lists.goesTo.length}</span></h4>
+        {#if lists.goesTo.length === 0}<p class="dim">{t(locale, 'screens.side.navigationLeaves')}</p>{/if}
         {#each lists.goesTo as link (link.id)}
             {@const sc = scenarios(link.sites)}
           <div
@@ -470,12 +496,12 @@
             onfocusout={() => onRowHover(null)}
           >
             <button class="peer mono" onclick={() => (selected = link.to)}>{sentence(link, 'to')}</button>
-            {#if sc.common.length > 0}<div class="when">{@render words(commonTokens(sc.common))}</div>{/if}
-            {#if link.via.length > 0}<div class="via">via {viaText(link)}</div>{/if}
-            {#if sc.rows.length > 1}<div class="ways dim">{sc.rows.length} ways</div>{/if}
+            {#if sc.common.length > 0}<div class="when">{@render words(commonTokens(sc.common, locale))}</div>{/if}
+            {#if link.via.length > 0}<div class="via">{t(locale, 'screens.side.via', { via: viaText(link) })}</div>{/if}
+            {#if sc.rows.length > 1}<div class="ways dim">{t(locale, 'screens.side.ways', { count: sc.rows.length })}</div>{/if}
             {#each sc.rows as row (row.site.file + row.site.line)}
               <div class="scenario" class:many={sc.rows.length > 1}>
-                {#if sc.rows.length > 1}<div class="when">{@render words(restTokens(row.rest, sc.common.length > 0))}</div>{/if}
+                {#if sc.rows.length > 1}<div class="when">{@render words(restTokens(row.rest, sc.common.length > 0, locale))}</div>{/if}
                 <a
                   class="site dim"
                   href={symbolHref(link.via[link.via.length - 1]?.id ?? selectedInfo.screen?.component?.id ?? selectedInfo.id, { line: row.site.line })}
@@ -486,35 +512,44 @@
           </div>
         {/each}
       {:else}
-        <div class="head"><div class="big">Screens</div></div>
+        <div class="head"><div class="big">{t(locale, 'screens.side.name')}</div></div>
         <p>
-          <b>{payload.screens.length}</b> screens · <b>{payload.links.length}</b> transitions{#if payload.origins.length > 0}
-            · <b>{payload.origins.length}</b> triggered outside a screen{/if}.
+          {payload.origins.length > 0
+            ? t(locale, 'screens.side.summaryTriggeredPlain', {
+                screens: payload.screens.length,
+                transitions: payload.links.length,
+                origins: payload.origins.length,
+              })
+            : t(locale, 'screens.side.summary', {
+                screens: payload.screens.length,
+                transitions: payload.links.length,
+              })}
         </p>
-        <p class="dim">
-          <span class="mark">●</span> The entry screen is at the top; each row down is one more
-          transition away from it. Click a screen and each of its transitions is labelled at the far
-          end of its line — beside the screen it leads to or comes from — with the last condition
-          checked before it happens; hover the line, or its row here, for the whole chain and the
-          calls it travels through.
-        </p>
-        <p class="dim">
-          Solid: the destination is written at the call. Dashed grey: it comes back from a
-          helper's return value (inferred). Dashed accent: a transition back up the picture
-          (returning), drawn around the boxes rather than through them. Dashed box: a trigger that
-          is not a screen — shared chrome, or code no screen's render chain reaches.
-        </p>
+        <p class="dim"><span class="mark">●</span> {t(locale, 'screens.side.intro')}</p>
+        <p class="dim">{t(locale, 'screens.side.legend')}</p>
         {#if model.unreached > 0}
           <p class="dim">
-            <b>{model.unreached}</b> screen{model.unreached === 1 ? '' : 's'} in the band at the bottom: no
-            transition in the graph reaches {model.unreached === 1 ? 'it' : 'them'} from the entry — opened
-            by something the graph cannot see (a layout's initial route, a deep link), or unused.
+            {tCount(
+              locale,
+              'screens.side.unreached.one',
+              'screens.side.unreached.many',
+              model.unreached,
+              { count: model.unreached }
+            )}
           </p>
         {/if}
         {#if payload.dropped > 0}
-          <p class="dim">{payload.dropped} navigation{payload.dropped === 1 ? '' : 's'} could not be attributed: the walk back to a screen hit a hub.</p>
+          <p class="dim">
+            {tCount(
+              locale,
+              'screens.side.dropped.one',
+              'screens.side.dropped.many',
+              payload.dropped,
+              { count: payload.dropped }
+            )}
+          </p>
         {/if}
-        <h4>Most connected</h4>
+        <h4>{t(locale, 'screens.side.mostConnected')}</h4>
         {#each [...payload.screens].sort((a, b) => b.incoming + b.outgoing - (a.incoming + a.outgoing)).slice(0, 8) as screen (screen.id)}
           <button class="peer mono" onclick={() => (selected = screen.id)}
             >{screen.path} <span class="dim">←{screen.incoming} →{screen.outgoing}</span></button

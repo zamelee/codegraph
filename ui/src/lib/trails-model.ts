@@ -17,8 +17,8 @@
  * Tested in `__tests__/ui-trails-model.test.ts`.
  */
 
-import type { WireTrail, WireTrailHop, WireTrailHopStatus } from './wire';
-import { plural } from './symbol-model';
+import type { WireTrail, WireTrailHop, WireTrailHopStatus, WireTrails } from './wire';
+import { t, tCount, type Locale } from './i18n';
 
 /** Hops named in the decay line before it stops naming them. */
 export const MAX_NAMED_DECAYED = 3;
@@ -30,22 +30,22 @@ export const MAX_NAMED_DECAYED = 3;
  * became of them. What became of them is {@link trailDecay}'s job, on its own
  * line, so the two facts cannot be read as one.
  */
-export function trailMeta(trail: WireTrail): string {
-  const hops = plural(trail.hops.length, 'hop');
+export function trailMeta(trail: WireTrail, locale: Locale = 'en'): string {
+  const hops = tCount(locale, 'count.hops.one', 'count.hops.many', trail.hops.length);
   return trail.author ? `${hops} · ${trail.author}` : hops;
 }
 
 /** The verdict a decayed hop carries, in the words a row uses. */
-export function hopStatusWord(status: WireTrailHopStatus): string {
+export function hopStatusWord(status: WireTrailHopStatus, locale: Locale = 'en'): string {
   switch (status) {
     case 'ok':
-      return 'still here';
+      return t(locale, 'trails.status.ok');
     case 'moved':
-      return 'moved';
+      return t(locale, 'trails.status.moved');
     case 'ambiguous':
-      return 'ambiguous';
+      return t(locale, 'trails.status.ambiguous');
     case 'missing':
-      return 'gone';
+      return t(locale, 'trails.status.missing');
   }
 }
 
@@ -63,7 +63,7 @@ export interface TrailDecay {
  * that now names several symbols) means the trail no longer says what its author
  * meant it to say.
  */
-export function trailDecay(trail: WireTrail): TrailDecay | null {
+export function trailDecay(trail: WireTrail, locale: Locale = 'en'): TrailDecay | null {
   const missing = trail.hops.filter((hop) => hop.status === 'missing');
   const ambiguous = trail.hops.filter((hop) => hop.status === 'ambiguous');
   const moved = trail.hops.filter((hop) => hop.status === 'moved');
@@ -71,21 +71,26 @@ export function trailDecay(trail: WireTrail): TrailDecay | null {
   if (missing.length > 0) {
     return {
       tone: 'warn',
-      text:
-        `${plural(missing.length, 'hop')} moved or renamed since this was saved — ` +
-        `${nameList(missing)} no longer in the index.`,
+      text: t(locale, 'trails.decay.missing', {
+        hops: tCount(locale, 'count.hops.one', 'count.hops.many', missing.length),
+        names: nameList(missing, locale),
+      }),
     };
   }
   if (ambiguous.length > 0) {
     return {
       tone: 'warn',
-      text: `${nameList(ambiguous)} now ${ambiguous.length === 1 ? 'names' : 'name'} more than one symbol — showing the closest match.`,
+      text: t(
+        locale,
+        ambiguous.length === 1 ? 'trails.decay.ambiguousOne' : 'trails.decay.ambiguousMany',
+        { names: nameList(ambiguous, locale) }
+      ),
     };
   }
   if (moved.length > 0) {
     return {
       tone: 'note',
-      text: `${nameList(moved)} moved to another file since this was saved.`,
+      text: t(locale, 'trails.decay.moved', { names: nameList(moved, locale) }),
     };
   }
   return null;
@@ -100,12 +105,18 @@ export function trailDecay(trail: WireTrail): TrailDecay | null {
  * shorter than the trail, the row has to say so before somebody opens it and
  * wonders where the first two hops went.
  */
-export function trailOpens(trail: WireTrail): string | null {
-  if (trail.encoded === null) return 'None of this trail resolves in the current index.';
+export function trailOpens(trail: WireTrail, locale: Locale = 'en'): string | null {
+  if (trail.encoded === null) return t(locale, 'trails.opens.none');
   if (trail.openCount === trail.hops.length) return null;
   const last = trail.openFrom + trail.openCount - 1;
-  const range = trail.openCount === 1 ? `hop ${trail.openFrom}` : `hops ${trail.openFrom}–${last}`;
-  return `Opens ${range} of ${trail.hops.length}.`;
+  const range =
+    trail.openCount === 1
+      ? t(locale, 'trails.openHop', { from: trail.openFrom })
+      : t(locale, 'trails.openRange', { from: trail.openFrom, to: last });
+  return t(locale, trail.openCount === 1 ? 'trails.opens.single' : 'trails.opens.range', {
+    range,
+    total: trail.hops.length,
+  });
 }
 
 /** Can this row be opened at all? */
@@ -114,11 +125,13 @@ export function isOpenable(trail: WireTrail): boolean {
 }
 
 /** Hover text: the whole walk, in order, with its arrows. */
-export function trailTitle(trail: WireTrail): string {
+export function trailTitle(trail: WireTrail, locale: Locale = 'en'): string {
   const path = trail.hops
     .map((hop, index) => (index === 0 ? hop.name : `${arrow(hop)} ${hop.name}`))
     .join(' ');
-  const when = trail.updatedAt ? ` — saved ${trail.updatedAt.slice(0, 10)}` : '';
+  const when = trail.updatedAt
+    ? t(locale, 'trails.savedAt', { date: trail.updatedAt.slice(0, 10) })
+    : '';
   return `${path}${when}`;
 }
 
@@ -126,14 +139,17 @@ function arrow(hop: WireTrailHop): string {
   return hop.dir === 'up' ? '←' : hop.dir === 'down' ? '→' : '·';
 }
 
-function nameList(hops: readonly WireTrailHop[]): string {
+function nameList(hops: readonly WireTrailHop[], locale: Locale = 'en'): string {
   const names = hops.slice(0, MAX_NAMED_DECAYED).map((hop) => hop.name);
   const rest = hops.length - names.length;
   const listed =
     names.length === 1
       ? (names[0] as string)
-      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  return rest > 0 ? `${listed} and ${rest} more` : listed;
+      : `${names.slice(0, -1).join(t(locale, 'trails.nameListSep'))}${t(
+          locale,
+          'trails.nameListAnd'
+        )}${names[names.length - 1]}`;
+  return rest > 0 ? `${listed}${t(locale, 'trails.nameListMore', { count: rest })}` : listed;
 }
 
 /* ------------------------------------------------------------- saving -- */
@@ -145,10 +161,16 @@ function nameList(hops: readonly WireTrailHop[]): string {
  * name is the reader's business. Checked here as well so the form can disable
  * its own button rather than teaching by round-trip.
  */
-export function trailNameProblem(name: string, maxLength: number): string | null {
+export function trailNameProblem(
+  name: string,
+  maxLength: number,
+  locale: Locale = 'en'
+): string | null {
   const trimmed = name.trim();
-  if (trimmed === '') return 'Give the trail a name.';
-  if (trimmed.length > maxLength) return `That name is too long (max ${maxLength} characters).`;
+  if (trimmed === '') return t(locale, 'trails.nameProblemEmpty');
+  if (trimmed.length > maxLength) {
+    return t(locale, 'trails.nameProblemTooLong', { max: maxLength });
+  }
   return null;
 }
 
@@ -199,4 +221,31 @@ export function trailExport(trail: WireTrail): string {
     null,
     2
   )}\n`;
+}
+
+const LEGACY_READ_ONLY_REASONS = new Set([
+  'This viewer is running read-only, so trails cannot be saved.',
+  'This viewer was started with --read-only, so trails cannot be saved.',
+]);
+
+/**
+ * The read-only sentence in the active locale.
+ *
+ * New servers send `readOnlyCode`; older ones only sent one of the two default
+ * English sentences. A host's own custom `readOnlyReason` is left verbatim.
+ */
+export function trailsReadOnlyReason(
+  payload: Pick<WireTrails, 'readOnlyReason' | 'readOnlyCode'>,
+  locale: Locale = 'en'
+): string | null {
+  const reason = payload.readOnlyReason;
+  if (reason === null) return null;
+  if (locale === 'en') return reason;
+  if (
+    payload.readOnlyCode === 'read-only' ||
+    LEGACY_READ_ONLY_REASONS.has(reason)
+  ) {
+    return t(locale, 'common.readOnlyViewer');
+  }
+  return reason;
 }

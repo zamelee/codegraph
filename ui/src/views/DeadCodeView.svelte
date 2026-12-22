@@ -24,8 +24,10 @@
   import { fetchDeadCode, ApiFailure, type WireDeadCode, type WireDeadCodeRow } from '../lib/api';
   import { deadHref, fileHref, navigate, symbolHref } from '../lib/navigation';
   import { live } from '../lib/live.svelte';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
   import {
-    DEAD_CODE_CAVEAT,
+    deadCodeCaveat,
     deadCodeHeadline,
     deadCodeRowMeta,
     deadCodeScale,
@@ -44,6 +46,7 @@
   let payload = $state<WireDeadCode | null>(null);
   let failure = $state<string | null>(null);
   let loading = $state(true);
+  const locale = $derived(getLocale());
 
   $effect(() => {
     const includeExported = exported;
@@ -60,15 +63,15 @@
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        failure = error instanceof ApiFailure ? error.message : 'The list could not be read.';
+        failure = error instanceof ApiFailure ? error.message : t(locale, 'dead.failureUnknown');
         loading = false;
       });
     return () => controller.abort();
   });
 
-  let headline = $derived(deadCodeHeadline(payload));
-  let scale = $derived(deadCodeScale(payload));
-  let phrases = $derived(exclusionPhrases(payload));
+  let headline = $derived(deadCodeHeadline(payload, locale));
+  let scale = $derived(deadCodeScale(payload, locale));
+  let phrases = $derived(exclusionPhrases(payload, locale));
 
   function open(row: WireDeadCodeRow): void {
     navigate(symbolHref(row.id, { line: row.line }));
@@ -77,44 +80,37 @@
 
 <div class="scroll">
   <div class="head">
-    <h2>Dead code</h2>
-    <p>
-      Symbols no import, call or reference in this index reaches, largest first. Everything below
-      is what the graph can see; the notes under the list are what it cannot.
-    </p>
+    <h2>{t(locale, 'dead.title')}</h2>
+    <p>{t(locale, 'dead.intro')}</p>
   </div>
 
   <div class="bar">
-    <p class="caveat">{DEAD_CODE_CAVEAT}</p>
+    <p class="caveat">{deadCodeCaveat(locale)}</p>
     <a
       class="toggle"
       class:on={exported}
       href={deadHref({ exported: !exported })}
       title={exported
-        ? 'Back to symbols nothing outside this repository could import either'
-        : 'Also list symbols something outside this repository could import — the index cannot check those'}
+        ? t(locale, 'dead.toggle.toInternalTitle')
+        : t(locale, 'dead.toggle.toExportedTitle')}
       onclick={(event) => {
         event.preventDefault();
         navigate(deadHref({ exported: !exported }));
-      }}>{exported ? 'Including exported' : 'Internal only'}</a
+      }}>{t(locale, exported ? 'dead.toggle.exported' : 'dead.toggle.internal')}</a
     >
   </div>
 
   {#if failure}
-    <p class="state">Could not read the list — {failure}</p>
+    <p class="state">{t(locale, 'dead.failure', { reason: failure })}</p>
   {:else if loading && payload === null}
-    <p class="state">Reading the graph…</p>
+    <p class="state">{t(locale, 'dead.loading')}</p>
   {:else if payload}
     {#if exported}
-      <p class="warn">
-        Exported symbols are on this list. Nothing in this repository references them, but anything
-        outside it can — a published package, another service, a script. Read each one before you
-        believe it.
-      </p>
+      <p class="warn">{t(locale, 'dead.warn')}</p>
     {/if}
 
     {#if payload.groups.length === 0}
-      <p class="state">{emptyMessage(payload)}</p>
+      <p class="state">{emptyMessage(payload, locale)}</p>
     {:else}
       <p class="headline">{headline}</p>
       <div class="groups">
@@ -122,7 +118,7 @@
           <div class="filegroup" class:gen={group.generated}>
             <div class="fpath">
               <a href={fileHref(group.file)} title={group.file}>{group.file}</a>
-              <b>{groupMeta(group)}</b>
+              <b>{groupMeta(group, locale)}</b>
             </div>
             {#each group.rows as row (row.id)}
               <div class="row">
@@ -139,9 +135,9 @@
                     <a class="ln" href={fileHref(group.file, { source: true, line: row.line })}
                       >{row.file}:{row.line}</a
                     >
-                    {#if row.exported}<span class="chip">exported</span>{/if}
+                    {#if row.exported}<span class="chip">{t(locale, 'dead.exportedChip')}</span>{/if}
                   </div>
-                  <div class="meta">{deadCodeRowMeta(row)}</div>
+                  <div class="meta">{deadCodeRowMeta(row, locale)}</div>
                   {#if row.members.items.length > 0}
                     <div class="members">
                       {#each row.members.items as member (member.id)}
@@ -149,7 +145,9 @@
                       {/each}
                       {#if row.members.truncated}
                         <span class="member more"
-                          >+{row.members.total - row.members.shown} more</span
+                          >{t(locale, 'dead.moreMembers', {
+                            count: row.members.total - row.members.shown,
+                          })}</span
                         >
                       {/if}
                     </div>
@@ -172,22 +170,16 @@
         </ul>
       {/if}
       {#if !payload.corroborated}
-        <p>
-          The rows were not checked against the text of the files that can reach them, so a
-          reference the extractor did not record would not have been caught.
-        </p>
+        <p>{t(locale, 'dead.notCorroborated')}</p>
       {/if}
       {#if payload.bounded}
-        <p>
-          The scan stopped at its cap — this index holds more unreferenced symbols than were
-          considered.
-        </p>
+        <p>{t(locale, 'dead.bounded')}</p>
       {/if}
       {#if payload.rows.truncated}
-        <p>
-          Showing {payload.rows.shown} of {payload.rows.total} — the rest are in the index, not on
-          this list.
-        </p>
+        <p>{t(locale, 'dead.truncated', {
+          shown: payload.rows.shown,
+          total: payload.rows.total,
+        })}</p>
       {/if}
     </div>
   {/if}

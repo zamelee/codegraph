@@ -30,6 +30,8 @@
 
 import type { WireMapLink, WireMapModule, WireScreen, WireScreenLink, WireScreensPayload } from './wire';
 import { clauseWords, clauses } from './conditions';
+import { t, tCount, tCountUnit, type Locale } from './i18n';
+import { displayWidth, truncateToWidth } from './text-width';
 import {
   buildMapLayout,
   linkId,
@@ -260,24 +262,44 @@ export { clauses } from './conditions';
  * …` on both arms of a fork); the last clause is the one that tells the two
  * apart, and the full text is a hover away.
  */
-export function edgeLabel(links: ReadonlyArray<{ when: string; sites?: ReadonlyArray<{ when: string }> }>): string {
+export function edgeLabel(
+  links: ReadonlyArray<{ when: string; sites?: ReadonlyArray<{ when: string }> }>,
+  locale: Locale = 'en'
+): string {
   // A link with several call sites is several scenarios: count them as ways.
   const ways = links.flatMap((l) => (l.sites && l.sites.length > 1 ? l.sites.map((s) => s.when) : [l.when]));
   if (ways.length === 1) {
     const when = ways[0]!;
     if (!when) return '';
     const parts = clauses(when);
-    const last = clauseWords(parts[parts.length - 1] ?? when);
+    const last = clauseWords(parts[parts.length - 1] ?? when, locale);
     const text = parts.length > 1 ? `…${last}` : last;
-    return text.length > EDGE_LABEL_MAX ? `${text.slice(0, EDGE_LABEL_MAX - 1)}…` : text;
+    return displayWidth(text) > EDGE_LABEL_MAX
+      ? truncateToWidth(text, EDGE_LABEL_MAX)
+      : text;
   }
   const conditional = ways.filter((w) => w).length;
-  return conditional > 0 ? `${ways.length} ways · ${conditional} conditional` : `${ways.length} ways`;
+  return conditional > 0
+    ? t(locale, 'screens.edgeWaysConditional', {
+        ways: tCount(locale, 'count.ways.one', 'count.ways.many', ways.length),
+        conditional: tCount(
+          locale,
+          'count.conditional.one',
+          'count.conditional.many',
+          conditional
+        ),
+      })
+    : t(locale, 'screens.edgeWays', {
+        ways: tCount(locale, 'count.ways.one', 'count.ways.many', ways.length),
+      });
 }
 
 /* ---------------------------------------------------------------- build -- */
 
-export function buildScreensModel(payload: WireScreensPayload): ScreensModel {
+export function buildScreensModel(
+  payload: WireScreensPayload,
+  locale: Locale = 'en'
+): ScreensModel {
   const nodes = new Map<string, ScreenNodeInfo>();
   const modules: WireMapModule[] = [];
 
@@ -298,7 +320,11 @@ export function buildScreensModel(payload: WireScreensPayload): ScreensModel {
     const info: ScreenNodeInfo = {
       id: origin.id,
       label: origin.node.kind === 'component' ? `<${origin.node.name}>` : `${origin.node.name}()`,
-      sub: origin.sharedBy ? `on ${origin.sharedBy} screens` : origin.node.file,
+      sub: origin.sharedBy
+        ? t(locale, 'screens.originOnScreens', {
+            screens: tCountUnit(locale, 'screens', origin.sharedBy),
+          })
+        : origin.node.file,
       screen: null,
       origin: true,
       entry: false,
@@ -337,7 +363,7 @@ export function buildScreensModel(payload: WireScreensPayload): ScreensModel {
       from: first.from,
       to: first.to,
       links: group,
-      label: edgeLabel(group),
+      label: edgeLabel(group, locale),
       synthesized: group.every((l) => l.synthesized),
     });
   }
@@ -378,6 +404,7 @@ export function buildScreensModel(payload: WireScreensPayload): ScreensModel {
       layerGap: SCREEN_LAYER_GAP,
       portPitch: PORT_PITCH,
       ports: 'directional',
+      locale,
     }
   );
   const curves = trackedCurves(layout, SCREEN_LAYER_GAP);
@@ -678,7 +705,7 @@ export interface PillLayout {
 }
 
 export function pillWidth(text: string): number {
-  return text.length * PILL_CHAR_WIDTH + PILL_PADDING;
+  return displayWidth(text) * PILL_CHAR_WIDTH + PILL_PADDING;
 }
 
 /** How many lanes of pills fit between two rows `layerGap` apart. */

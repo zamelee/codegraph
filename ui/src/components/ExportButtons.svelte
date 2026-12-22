@@ -14,6 +14,8 @@
 <script lang="ts">
   import { copyPngToClipboard, downloadSvg, svgToPng, PNG_SCALE } from '../lib/export-image';
   import { toast } from '../lib/toast.svelte';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     /** Builds the SVG at a given device-pixel scale. */
@@ -25,22 +27,25 @@
 
   let { build, filename, disabled = false }: Props = $props();
   let busy = $state(false);
+  let locale = $derived(getLocale());
 
   async function copyImage(): Promise<void> {
     if (busy) return;
     busy = true;
     try {
       const where = await copyPngToClipboard(
-        () => svgToPng(build(PNG_SCALE)),
+        () => svgToPng(build(PNG_SCALE), locale),
         `${filename}.png`
       );
       toast.show(
         where === 'copied'
-          ? 'Image copied · paste it into a comment'
-          : 'Clipboard unavailable · image saved instead'
+          ? t(locale, 'common.imageCopied')
+          : t(locale, 'common.imageSaved')
       );
     } catch (error) {
-      toast.show(error instanceof Error ? error.message : 'The image could not be made.');
+      toast.show(
+        error instanceof Error ? error.message : t(locale, 'common.imageError')
+      );
     } finally {
       busy = false;
     }
@@ -49,18 +54,20 @@
   function saveSvg(): void {
     try {
       downloadSvg(build(1), `${filename}.svg`);
-      toast.show('SVG saved');
+      toast.show(t(locale, 'common.svgSaved'));
     } catch (error) {
-      toast.show(error instanceof Error ? error.message : 'The file could not be saved.');
+      toast.show(
+        error instanceof Error ? error.message : t(locale, 'common.fileSaveError')
+      );
     }
   }
 </script>
 
 <div class="exp">
   <button type="button" onclick={copyImage} disabled={disabled || busy}>
-    {busy ? 'Rendering…' : 'Copy image'}
+    {busy ? t(locale, 'common.rendering') : t(locale, 'common.copyImage')}
   </button>
-  <button type="button" onclick={saveSvg} {disabled}>Download SVG</button>
+  <button type="button" onclick={saveSvg} {disabled}>{t(locale, 'common.downloadSvg')}</button>
 </div>
 
 <style>

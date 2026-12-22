@@ -43,6 +43,8 @@
  */
 
 import type { WireMapLink, WireMapModule, WireMapPayload } from './api';
+import { t, tCount, type Locale, type MessageKey } from './i18n';
+import { displayWidth } from './text-width';
 
 // Geometry, from the design spec. Changing these changes the picture.
 export const NODE_HEIGHT = 40;
@@ -104,8 +106,8 @@ const META_PADDING = 24;
 export function nodeWidth(label: string, meta = ''): number {
   return Math.max(
     MIN_NODE_WIDTH,
-    label.length * CHAR_WIDTH + LABEL_PADDING,
-    meta.length * META_CHAR_WIDTH + META_PADDING
+    displayWidth(label) * CHAR_WIDTH + LABEL_PADDING,
+    displayWidth(meta) * META_CHAR_WIDTH + META_PADDING
   );
 }
 
@@ -118,10 +120,19 @@ export function nodeWidth(label: string, meta = ''): number {
  * width calculation and the box itself — must pass the same `island`, or the
  * text will not fit the box that was sized for it.
  */
-export function moduleMetaLabel(module: WireMapModule, island = false): string {
-  if (island) return 'nothing depends on this';
-  const symbols = `${module.symbols} symbol${module.symbols === 1 ? '' : 's'}`;
-  const files = `${module.files} file${module.files === 1 ? '' : 's'}`;
+export function moduleMetaLabel(
+  module: WireMapModule,
+  island = false,
+  locale: Locale = 'en'
+): string {
+  if (island) return t(locale, 'map.island');
+  const symbols = tCount(
+    locale,
+    'count.symbols.one',
+    'count.symbols.many',
+    module.symbols
+  );
+  const files = tCount(locale, 'count.files.one', 'count.files.many', module.files);
   // How big a change here is, said in the same breath as how big the module is.
   // Two boxes of 20 files are not the same box when one of them is imported by
   // ninety files and the other by two, and until this line the picture had no
@@ -130,7 +141,15 @@ export function moduleMetaLabel(module: WireMapModule, island = false): string {
   // payload itself and has not caught up to the field must lose the bar, not
   // the screen. Every other read of `dependents` goes through this one.
   const reach = module.dependents?.files ?? 0;
-  const depend = reach > 0 ? ` · ${reach} depend on it` : '';
+  const depend =
+    reach > 0
+      ? ` · ${tCount(
+          locale,
+          'count.dependentsOnIt.one',
+          'count.dependentsOnIt.many',
+          reach
+        )}`
+      : '';
   return `${symbols} · ${files}${depend}`;
 }
 
@@ -143,6 +162,10 @@ export interface PortRef {
 export interface MapNodeLayout {
   id: string;
   module: WireMapModule;
+  /** The module id, or a screen path, sized for this box. */
+  label: string;
+  /** The second line, sized for this box and rendered verbatim. */
+  meta: string;
   /**
    * No link in the payload arrives here — an island (task CG-59).
    *
@@ -207,6 +230,22 @@ export interface MapEdgeLayout {
 
 export type EdgeRoute = 'down' | 'up' | 'level';
 
+const EDGE_KIND_KEYS: Partial<Record<string, MessageKey>> = {
+  calls: 'map.edge.calls',
+  imports: 'map.edge.imports',
+  references: 'map.edge.references',
+  instantiates: 'map.edge.instantiates',
+  extends: 'map.edge.extends',
+  implements: 'map.edge.implements',
+  navigates: 'map.edge.navigates',
+};
+
+/** A readable edge kind label; unknown kinds are protocol values and stay verbatim. */
+export function edgeKindWord(kind: string, locale: Locale = 'en'): string {
+  const key = EDGE_KIND_KEYS[kind];
+  return key === undefined ? kind : t(locale, key);
+}
+
 export interface MapLayerLayout {
   index: number;
   y: number;
@@ -243,6 +282,8 @@ export interface MapLayout {
 
 export interface MapLayoutOptions {
   includeTests: boolean;
+  /** Viewer language for the labels this layout derives. */
+  locale?: Locale;
   /** Override the hidden-link floor; 0 draws every link (the Screens view). */
   minWeight?: number;
   /**
@@ -302,6 +343,7 @@ export function buildMapLayout(
   payload: Pick<WireMapPayload, 'modules' | 'links'>,
   options: MapLayoutOptions
 ): MapLayout {
+  const locale = options.locale ?? 'en';
   const modules = payload.modules.filter((m) => options.includeTests || !m.test);
   const present = new Set(modules.map((m) => m.id));
   // Islands come off the UNFILTERED link set: a module a hidden test module
@@ -411,10 +453,15 @@ export function buildMapLayout(
   }
 
   const islands = new Set(modules.filter((m) => !depended.has(m.id)).map((m) => m.id));
+  const labels = new Map<string, { label: string; meta: string }>();
   const widths = new Map(
     modules.map((m) => {
       const island = islands.has(m.id);
-      const lines = options.sizing?.(m, island) ?? { label: m.label || m.id, meta: moduleMetaLabel(m, island) };
+      const lines = options.sizing?.(m, island) ?? {
+        label: m.label || m.id,
+        meta: moduleMetaLabel(m, island, locale),
+      };
+      labels.set(m.id, lines);
       const count = portCount.get(m.id) ?? { top: 0, bottom: 0 };
       const forPorts = (Math.max(count.top, count.bottom) + 1) * portPitch;
       return [m.id, Math.max(nodeWidth(lines.label, lines.meta), forPorts)];
@@ -451,9 +498,12 @@ export function buildMapLayout(
     for (const id of row) {
       const w = widths.get(id) ?? MIN_NODE_WIDTH;
       const module = byId.get(id)!;
+      const lines = labels.get(id) ?? { label: module.label || module.id, meta: '' };
       nodesById.set(id, {
         id,
         module,
+        label: lines.label,
+        meta: lines.meta,
         island: islands.has(id),
         // Every file generated, not merely some: a module with one `.pb.go` in
         // it is still a module somebody writes by hand.
@@ -533,9 +583,9 @@ export function buildMapLayout(
       layerCount === 1
         ? null
         : index === layerCount - 1
-          ? 'entry points'
+          ? t(locale, 'map.layer.entry')
           : index === 0
-            ? 'foundations — depend on nothing below'
+            ? t(locale, 'map.layer.foundations')
             : null,
   }));
 

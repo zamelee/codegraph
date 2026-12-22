@@ -52,7 +52,13 @@ import { badRequest, intParam } from './respond';
 // Hops accepted from a trail: the same cap the trail store saves under, so a
 // trail that can be saved can also be read as a flow (#1976).
 import { MAX_TRAIL_HOPS } from './trail-store';
-import { findIndexedFile, hasDriftedOnDisk, splitLines, toRequestPath } from './source';
+import {
+  findIndexedFile,
+  hasDriftedOnDisk,
+  splitLines,
+  toRequestPath,
+  type SourceReasonCode,
+} from './source';
 import { resolveProjectFile } from '../security';
 import {
   toNodeRef,
@@ -110,6 +116,8 @@ export interface WireFlowSource {
   drift: boolean;
   /** Why there are no lines, when there are none. */
   reason?: string;
+  /** Stable reason id for the viewer's localized source note. */
+  reasonCode?: SourceReasonCode;
 }
 
 /**
@@ -240,6 +248,16 @@ export interface WireFlowPayload {
   unresolved: string[];
   /** Why there is no flow, when there is none. Null when there is one. */
   reason: string | null;
+  /** Stable reason id for the viewer's localized explanation. */
+  reasonCode?:
+    | 'unresolved'
+    | 'trail-gone'
+    | 'no-directed-path'
+    | 'too-few-symbols'
+    | 'not-connected'
+    | null;
+  /** Values the localized explanation needs; never protocol labels. */
+  reasonParams?: Record<string, string | number>;
   index: { lastIndexedAt: number | null; edges: number; files: number };
   timing: { elapsedMs: number };
 }
@@ -350,6 +368,7 @@ interface FileCache {
   abs?: string;
   drift: boolean;
   reason?: string;
+  reasonCode?: SourceReasonCode;
 }
 
 function loadFile(
@@ -374,6 +393,7 @@ function loadFile(
       reason:
         'This file changed on disk after the last index sync, so the recorded call ' +
         'line no longer reliably points at this call. The window returns after the next sync.',
+      reasonCode: 'drift',
     };
   } else {
     try {
@@ -391,6 +411,7 @@ function loadFile(
         language: found.record.language,
         drift: false,
         reason: 'This file is in the index but could not be read.',
+        reasonCode: 'unreadable',
       };
     }
   }
@@ -423,6 +444,7 @@ async function windowFor(
       to: anchor,
       drift: file.drift,
       ...(file.reason ? { reason: file.reason } : {}),
+      ...(file.reasonCode ? { reasonCode: file.reasonCode } : {}),
     };
   }
 
@@ -682,6 +704,8 @@ export async function buildFlow(
     ambiguous: [] as WireFlowAmbiguity[],
     unresolved: [] as string[],
     reason: null as string | null,
+    reasonCode: null as WireFlowPayload['reasonCode'],
+    reasonParams: {} as Record<string, string | number>,
     index: {
       lastIndexedAt: cg.getLastIndexedAt() ?? null,
       edges: stats.edgeCount,
@@ -713,6 +737,7 @@ export async function buildFlow(
         flows.length > 0
           ? null
           : 'None of the symbols on this trail are still in the index. Re-index, or start a new trail.',
+      reasonCode: flows.length > 0 ? null : 'trail-gone',
       timing: { elapsedMs: Date.now() - started },
     };
   }
@@ -800,6 +825,9 @@ export async function buildFlow(
     }
   }
 
+  const noFlow =
+    flow.chains.length > 0 ? null : noFlowReason(parsed, flow.tokens.length, unresolved);
+
   return {
     ...base,
     query: {
@@ -813,7 +841,9 @@ export async function buildFlow(
     unresolved,
     // A boundary strip is not a path, so the reason still stands: it says what
     // was not found, and the cap says where the looking stopped.
-    reason: flow.chains.length > 0 ? null : noFlowReason(parsed, flow.tokens.length, unresolved),
+    reason: noFlow?.reason ?? null,
+    reasonCode: noFlow?.reasonCode ?? null,
+    reasonParams: noFlow?.reasonParams ?? {},
     timing: { elapsedMs: Date.now() - started },
   };
 }
@@ -881,19 +911,41 @@ function noFlowReason(
   parsed: FlowQuery,
   tokenCount: number,
   unresolved: readonly string[]
-): string {
+): {
+  reason: string;
+  reasonCode: NonNullable<WireFlowPayload['reasonCode']>;
+  reasonParams: Record<string, string | number>;
+} {
+  // `resolveNamedTokens` returns before populating `tokenNodes` when a named
+  // query has fewer than two tokens. Report the missing second symbol first,
+  // rather than presenting that intentional early return as an unknown name.
+  if (parsed.kind === 'symbols' && tokenCount < 2) {
+    return {
+      reason: 'Name at least two symbols: a flow is a path between them.',
+      reasonCode: 'too-few-symbols',
+      reasonParams: {},
+    };
+  }
   if (unresolved.length > 0) {
-    return `${unresolved.join(' and ')} ${unresolved.length > 1 ? 'name' : 'names'} nothing in this index.`;
+    return {
+      reason: `${unresolved.join(' and ')} ${unresolved.length > 1 ? 'name' : 'names'} nothing in this index.`,
+      reasonCode: 'unresolved',
+      reasonParams: {},
+    };
   }
   if (parsed.kind === 'directed') {
-    return (
-      `No chain of calls reaches ${parsed.to} from ${parsed.from} within ${DIRECTED_MAX_HOPS} hops. ` +
-      'The path may run through a dynamic dispatch — a callback, a registry, a reflective ' +
-      'call — that no static edge records.'
-    );
+    return {
+      reason:
+        `No chain of calls reaches ${parsed.to} from ${parsed.from} within ${DIRECTED_MAX_HOPS} hops. ` +
+        'The path may run through a dynamic dispatch — a callback, a registry, a reflective ' +
+        'call — that no static edge records.',
+      reasonCode: 'no-directed-path',
+      reasonParams: { from: parsed.from, to: parsed.to, maxHops: DIRECTED_MAX_HOPS },
+    };
   }
-  if (tokenCount < 2) {
-    return 'Name at least two symbols: a flow is a path between them.';
-  }
-  return 'Those symbols do not call one another, directly or through one intermediate.';
+  return {
+    reason: 'Those symbols do not call one another, directly or through one intermediate.',
+    reasonCode: 'not-connected',
+    reasonParams: {},
+  };
 }

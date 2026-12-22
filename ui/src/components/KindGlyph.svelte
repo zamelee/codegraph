@@ -1,5 +1,6 @@
 <script lang="ts">
   import { kindLetter, kindWord, FILLED_KINDS } from '../lib/kinds';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     kind: string | null | undefined;
@@ -14,6 +15,7 @@
   let letter = $derived(kind ? kindLetter(kind) : '');
   let filled = $derived(kind ? FILLED_KINDS.has(kind) : false);
   let dashed = $derived(kind === 'file');
+  let locale = $derived(getLocale());
 </script>
 
 <span
@@ -21,7 +23,7 @@
   class:filled
   class:dashed
   class:wide={letter.length > 1}
-  title={titled ? kindWord(kind) : undefined}
+  title={titled ? kindWord(kind, locale) : undefined}
   aria-hidden={titled ? undefined : 'true'}
 >{letter}</span>
 

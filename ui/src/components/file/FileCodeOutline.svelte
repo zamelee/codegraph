@@ -12,6 +12,8 @@
   import KindGlyph from '../KindGlyph.svelte';
   import { OUTLINE_VIRTUAL_THRESHOLD, type OutlineEntryRow } from '../../lib/file-model';
   import { NAV_ROW_HEIGHT } from '../../lib/filecode-model';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     rows: OutlineEntryRow[];
@@ -23,6 +25,7 @@
   }
 
   let { rows, total, truncated, currentId, ongo }: Props = $props();
+  let locale = $derived(getLocale());
 
   let listEl = $state<HTMLDivElement | null>(null);
   let scrollTop = $state(0);
@@ -81,7 +84,7 @@
 
 <div class="navrail">
   <div class="navh">
-    <span>Outline</span>
+    <span>{t(locale, 'file.outline.title')}</span>
     <span class="dim">{total}</span>
   </div>
   <div class="navlist">
@@ -94,7 +97,9 @@
           class:dimmed={row.dimmed}
           class:current={row.entry.id === currentId}
           style:padding-left={`${6 + row.indent * 14}px`}
-          title={`${row.entry.qualifiedName} — line ${row.entry.line}`}
+          title={`${row.entry.qualifiedName} — ${t(locale, 'file.outline.line', {
+            line: row.entry.line,
+          })}`}
           onclick={() => ongo(row.entry.line, row.entry.id)}
         >
           <KindGlyph kind={row.entry.kind} />
@@ -106,7 +111,9 @@
     </div>
   </div>
   {#if truncated}
-    <div class="note">Showing {rows.length} of {total} symbols.</div>
+    <div class="note">
+      {t(locale, 'file.outline.railTruncated', { shown: rows.length, total })}
+    </div>
   {/if}
 </div>
 

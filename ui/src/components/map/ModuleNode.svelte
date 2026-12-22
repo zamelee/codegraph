@@ -12,6 +12,8 @@
    */
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
   import { moduleMetaLabel, type MapNodeLayout } from '../../lib/map-model';
+  import { t, tCount } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   let { data }: NodeProps = $props();
 
@@ -25,6 +27,29 @@
   );
   const layout = $derived(node.layout);
   const module = $derived(layout.module);
+  let locale = $derived(getLocale());
+
+  const title = $derived.by(() => {
+    let value = t(locale, 'map.node.titleSymbols', {
+      id: module.id,
+      symbols: tCount(locale, 'count.symbols.one', 'count.symbols.many', module.symbols),
+      files: tCount(locale, 'count.files.one', 'count.files.many', module.files),
+    });
+    const dependents = module.dependents;
+    if ((dependents?.files ?? 0) > 0 && dependents) {
+      value += t(locale, 'map.node.titleDependents', {
+        files: tCount(locale, 'count.files.one', 'count.files.many', dependents.files),
+        modules: tCount(locale, 'count.modules.one', 'count.modules.many', dependents.modules),
+      });
+    }
+    if (layout.island) {
+      value += t(locale, 'map.node.titleIsland');
+    }
+    if (layout.generated) {
+      value += t(locale, 'map.node.titleGenerated');
+    }
+    return value;
+  });
 
   function portStyle(index: number, total: number): string {
     return `left:${((index + 1) / (total + 1)) * 100}%`;
@@ -50,21 +75,13 @@
   style={`width:${layout.width}px;height:${layout.height}px`}
   onclick={() => node.onSelect(layout.id)}
   aria-pressed={node.selected}
-  title={`${module.id} — ${module.symbols} symbols in ${module.files} file${
-    module.files === 1 ? '' : 's'
-  }${
-    (module.dependents?.files ?? 0) > 0
-      ? `. ${module.dependents.files} file${module.dependents.files === 1 ? '' : 's'} outside it, across ${module.dependents.modules} module${module.dependents.modules === 1 ? '' : 's'}, reference into it.`
-      : ''
-  }${layout.island ? '. Nothing in the index depends on it.' : ''}${
-    layout.generated ? '. Every file in it is tool-generated.' : ''
-  }`}
+  title={title}
 >
   <!-- The label elides a folder chain nothing forks in; the title keeps the full path. -->
   <span class="name">{module.label || module.id}</span>
   <!-- The same string nodeWidth() sized the box for; they must not drift. -->
   <span class="count" class:island={layout.island}
-    >{moduleMetaLabel(module, layout.island)}</span
+    >{moduleMetaLabel(module, layout.island, locale)}</span
   >
   <!-- How much leans on this box, as a share of the heaviest one drawn. Inside
        the border rather than on it, so it reads as a level in the box and not

@@ -15,6 +15,8 @@
   import { Handle, Position, type NodeProps } from '@xyflow/svelte';
   import type { MapNodeLayout } from '../../lib/map-model';
   import type { ScreenNodeInfo } from '../../lib/screens-model';
+  import { t } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   let { data }: NodeProps = $props();
 
@@ -31,6 +33,24 @@
   );
   const layout = $derived(node.layout);
   const info = $derived(node.info);
+  let locale = $derived(getLocale());
+  const title = $derived.by(() => {
+    let value = info.origin
+      ? t(locale, 'screens.tooltip.origin', {
+          label: info.label,
+          sub: info.sub,
+        })
+      : t(locale, 'screens.tooltip.screen', {
+          label: info.label,
+          sub: info.sub,
+        });
+    if (!info.origin) {
+      if (info.entry) value += t(locale, 'screens.tooltip.entry');
+      if (info.unreached) value += t(locale, 'screens.tooltip.unreached');
+    }
+    if (node.onOpen) value += t(locale, 'screens.tooltip.open');
+    return value;
+  });
 
   function portStyle(index: number, total: number): string {
     return `left:${((index + 1) / (total + 1)) * 100}%`;
@@ -64,11 +84,7 @@
     node.onOpen?.(info.id);
   }}
   aria-pressed={node.selected}
-  title={(info.origin
-    ? `${info.label} — navigates, but no screen reaches it within the walk. In ${info.sub}.`
-    : `${info.label} — rendered by ${info.sub}${info.entry ? '. The entry screen.' : ''}${
-        info.unreached ? '. No transition in the graph reaches it from the entry.' : ''
-      }`) + (node.onOpen ? ' Double-click for what happens here.' : '')}
+  title={title}
 >
   <span class="name">{#if info.entry}<span class="mark" aria-hidden="true">●</span>{/if}{info.label}</span>
   <span class="sub">{info.sub}</span>

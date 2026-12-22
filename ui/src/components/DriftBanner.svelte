@@ -13,6 +13,8 @@
 -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     /** Project-relative path, shown in mono. */
@@ -22,11 +24,14 @@
   }
 
   let { file, children }: Props = $props();
+  let locale = $derived(getLocale());
 </script>
 
 <div class="drift" role="status">
   <span class="glyph" aria-hidden="true">⚠</span>
-  <span class="body"><code>{file}</code> changed on disk after the last index sync — {@render children()}</span>
+  <span class="body"
+    ><code>{file}</code> {t(locale, 'common.driftPrefix')} {@render children()}</span
+  >
 </div>
 
 <style>

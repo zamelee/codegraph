@@ -24,6 +24,8 @@
     visibleHierarchy,
     HIER_ROW_H,
   } from '../../lib/hierarchy-model';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     hierarchy: WireHierarchy;
@@ -33,8 +35,9 @@
 
   let { hierarchy, focus, onopen }: Props = $props();
 
+  let locale = $derived(getLocale());
   let expanded = $state(false);
-  let model = $derived(buildHierarchyModel(hierarchy, focus));
+  let model = $derived(buildHierarchyModel(hierarchy, focus, locale));
   let view = $derived(visibleHierarchy(model, expanded));
 
   // Reset the fold when the reader navigates to another type — an expanded fan
@@ -47,9 +50,11 @@
   let counts = $derived(
     [
       hierarchy.ancestors.total > 0
-        ? `${hierarchy.ancestors.total} above`
+        ? t(locale, 'symbol.hierarchy.above', { count: hierarchy.ancestors.total })
         : '',
-      hierarchy.direct > 0 ? `${hierarchy.descendants.total} below` : '',
+      hierarchy.direct > 0
+        ? t(locale, 'symbol.hierarchy.below', { count: hierarchy.descendants.total })
+        : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -58,17 +63,33 @@
   function title(row: (typeof view.rows)[number]): string {
     const where = `${row.node.file}:${row.node.line}`;
     if (!row.entry) return `${row.node.qualifiedName} — ${where}`;
-    const wiring = row.entry.synthesized
-      ? ` — matched by ${row.entry.via ?? 'the resolver'}${row.entry.registeredAt ? ` at ${row.entry.registeredAt}` : ''}`
-      : '';
+    let wiring = '';
+    if (row.entry.synthesized) {
+      const via = row.entry.via ?? t(locale, 'symbol.hierarchy.resolver');
+      wiring = row.entry.registeredAt
+        ? ` — ${t(locale, 'symbol.hierarchy.matchedByAt', {
+            via,
+            at: row.entry.registeredAt,
+          })}`
+        : ` — ${t(locale, 'symbol.hierarchy.matchedBy', { via })}`;
+    }
     return `${row.node.qualifiedName} — ${where}${wiring}`;
+  }
+
+  function relationWord(relation: 'extends' | 'implements'): string {
+    return t(
+      locale,
+      relation === 'implements'
+        ? 'symbol.relation.implements'
+        : 'symbol.relation.extends'
+    );
   }
 </script>
 
 <div class="subh">
-  <span>Type hierarchy</span>
+  <span>{t(locale, 'symbol.hierarchy.title')}</span>
   <span class="n">{counts}</span>
-  <span class="hint">supertypes above · subtypes below</span>
+  <span class="hint">{t(locale, 'symbol.hierarchy.hint')}</span>
 </div>
 
 {#if model.headline}
@@ -108,16 +129,22 @@
       >
         <KindGlyph kind={row.node.kind} />
         <span class="nm">{row.node.name}</span>
-        <span class="word">{row.word}</span>
+        {#if row.word}<span class="word">{relationWord(row.word as 'extends' | 'implements')}</span>{/if}
         {#if row.entry?.synthesized}
           <span class="pill" title={row.entry.registeredAt ?? ''}>
-            via {row.entry.via ?? 'resolver'}
+            {t(locale, 'symbol.hierarchy.via', {
+              via: row.entry.via ?? t(locale, 'symbol.hierarchy.resolverShort'),
+            })}
           </span>
         {/if}
         {#if row.entry && row.entry.hiddenSubtypes > 0}
-          <span class="pill">+{row.entry.hiddenSubtypes} below</span>
+          <span class="pill">
+            {t(locale, 'symbol.hierarchy.moreBelow', { count: row.entry.hiddenSubtypes })}
+          </span>
         {/if}
-        <span class="file">{row.node.file === focus.file ? 'same file' : row.node.file}</span>
+        <span class="file">
+          {row.node.file === focus.file ? t(locale, 'symbol.sameFile') : row.node.file}
+        </span>
       </button>
     {/if}
   {/each}
@@ -126,7 +153,12 @@
 
 {#if model.foldFrom !== null}
   <button type="button" class="fold" onclick={() => (expanded = !expanded)}>
-    {expanded ? 'Fold' : `+${model.foldCount} more ${model.foldNoun}`}
+    {expanded
+      ? t(locale, 'symbol.hierarchy.fold')
+      : t(locale, 'symbol.hierarchy.more', {
+          count: model.foldCount,
+          noun: model.foldNoun,
+        })}
   </button>
 {/if}
 

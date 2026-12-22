@@ -19,6 +19,9 @@
   import { tokenClass, tokensByLine, type Token } from '../../lib/highlight';
   import { assignRefs, basename, type LineRef } from '../../lib/symbol-model';
   import type { FlowCardLayout } from '../../lib/flow-model';
+  import { t } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { sourceReasonText } from '../../lib/source-reason';
 
   interface Props {
     data: {
@@ -34,6 +37,7 @@
   let card = $derived(data.card);
   let hop = $derived(card.hop);
   let source = $derived(hop.source);
+  let locale = $derived(getLocale());
 
   /** The call site as the code block's overlay wants it: one ref on one line. */
   let refs = $derived.by<Map<number, LineRef[]>>(() => {
@@ -48,8 +52,11 @@
         uncertain: false,
         outside: false,
         title: ref.backwards
-          ? `${hop.node.name} calls ${ref.name} here`
-          : `calls ${ref.name}`,
+          ? t(locale, 'flow.card.callsHere', {
+              name: hop.node.name,
+              target: ref.name,
+            })
+          : t(locale, 'flow.card.calls', { target: ref.name }),
       },
     ]);
     return byLine;
@@ -117,9 +124,14 @@
     </div>
   {:else}
     <p class="nosource">
-      {source?.drift
-        ? 'Changed on disk after the last index sync — source is not shown.'
-        : (source?.reason ?? 'Source outside this slice or this index.')}
+      {source === null
+        ? t(locale, 'flow.card.noSource')
+        : (sourceReasonText(
+            source.reason,
+            source.reasonCode,
+            locale,
+            'flow-card'
+          ) ?? t(locale, 'flow.card.noSource'))}
     </p>
   {/if}
 </div>

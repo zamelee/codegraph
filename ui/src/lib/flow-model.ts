@@ -25,12 +25,16 @@
 
 import type {
   WireBoundaryCandidate,
+  WireBoundarySite,
   WireFlow,
   WireFlowBoundary,
   WireFlowContinuation,
   WireFlowEdge,
   WireFlowHop,
+  WireFlowPayload,
 } from './api';
+import { messages, t, tCount, type Locale, type MessageKey } from './i18n';
+import { displayWidth, truncateToWidth, wrapToWidth } from './text-width';
 
 /* ------------------------------------------------------------ dimensions -- */
 
@@ -100,7 +104,7 @@ export const END_CAP_GAP = 8;
 const END_CAP_CHARS = 32;
 
 function wrappedLines(text: string): number {
-  return Math.max(1, Math.ceil(text.length / END_CAP_CHARS));
+  return Math.max(1, wrapToWidth(text, END_CAP_CHARS).length);
 }
 
 /** One dispatch site as the cap words it. */
@@ -136,25 +140,47 @@ export interface EndCapText {
   missed: string | null;
 }
 
-const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+export function endCapLead(locale: Locale = 'en'): string {
+  return t(locale, 'flow.endCapLead');
+}
 
-export function endCapText(boundary: WireFlowBoundary): EndCapText {
+export function endCapText(
+  boundary: WireFlowBoundary,
+  locale: Locale = 'en'
+): EndCapText {
   const sites: EndCapSite[] = boundary.sites.map((site) => {
     const notes: string[] = [];
-    if (site.key === null) notes.push('the key is a runtime value');
+    if (site.key === null) notes.push(t(locale, 'flow.endCapRuntimeKey'));
     if (site.moreSites > 0) {
-      notes.push(`+${site.moreSites} more such ${plural(site.moreSites, 'site', 'sites')} here`);
+      notes.push(
+        tCount(
+          locale,
+          'flow.endCapMoreSites.one',
+          'flow.endCapMoreSites.many',
+          site.moreSites,
+          { count: site.moreSites }
+        )
+      );
     }
     return {
-      headline: `${site.label} at line ${site.line}`,
+      headline: t(locale, 'flow.endCapSiteHeadline', {
+        label: boundarySiteLabel(site, locale),
+        line: site.line,
+      }),
       key: site.key,
       notes,
       candidates: site.candidates,
       candidateHeading:
         site.candidates.length > 0
-          ? `${site.candidates.length} candidate ${plural(site.candidates.length, 'target', 'targets')} \u203a`
+          ? tCount(
+              locale,
+              'flow.endCapCandidates.one',
+              'flow.endCapCandidates.many',
+              site.candidates.length,
+              { count: site.candidates.length }
+            )
           : null,
-      candidateNote: site.candidateNote,
+      candidateNote: boundaryCandidateNote(site, locale),
     };
   });
 
@@ -162,34 +188,124 @@ export function endCapText(boundary: WireFlowBoundary): EndCapText {
   return {
     intro:
       boundary.sites.length > 0
-        ? `${boundary.node.name} chooses its next call at runtime.`
-        : `${boundary.node.name} is the last symbol on this path.`,
+        ? t(locale, 'flow.endCapRuntime', { name: boundary.node.name })
+        : t(locale, 'flow.endCapLast', { name: boundary.node.name }),
     sites,
     quiet:
       boundary.sites.length > 0
         ? null
-        : 'No dynamic-dispatch site was detected in its body, so nothing here explains the break.',
+        : t(locale, 'flow.endCapQuiet'),
     uncertainHeading:
       boundary.uncertain.total > 0
-        ? `${boundary.uncertain.total} name-only ${plural(boundary.uncertain.total, 'match', 'matches')} not followed (confidence < 0.6)`
+        ? tCount(
+            locale,
+            'flow.endCapUncertainHeading.one',
+            'flow.endCapUncertainHeading.many',
+            boundary.uncertain.total,
+            { count: boundary.uncertain.total }
+          )
         : null,
     uncertain: boundary.uncertain.items,
     further:
       boundary.further.total > 0
-        ? `It makes ${boundary.further.total} further resolved ${plural(boundary.further.total, 'call', 'calls')} this path does not need.`
+        ? tCount(
+            locale,
+            'flow.endCapFurther.one',
+            'flow.endCapFurther.many',
+            boundary.further.total,
+            { count: boundary.further.total }
+          )
         : null,
     missed:
       missedNames.length > 0
-        ? `Never reaches ${missedNames.join(', ')}${boundary.missed.length < missedNames.length ? '…' : '.'}`
+        ? t(
+            locale,
+            boundary.missed.length < missedNames.length
+              ? 'flow.endCapMissed'
+              : 'flow.endCapMissedDone',
+            { names: missedNames.join(', ') }
+          )
         : null,
   };
 }
 
+/** The dispatch form, translated by its stable wire id. */
+export function boundarySiteLabel(
+  site: Pick<WireBoundarySite, 'form' | 'label'>,
+  locale: Locale = 'en'
+): string {
+  const key = `flow.boundary.${site.form}` as MessageKey;
+  return messages[locale][key] === undefined ? site.label : t(locale, key);
+}
+
+/**
+ * The server's one explanatory note is generated from the key; keep the key
+ * itself intact and translate only the sentence around it.
+ */
+export function boundaryCandidateNote(
+  site: Pick<WireBoundarySite, 'key' | 'candidateNote'>,
+  locale: Locale = 'en'
+): string | null {
+  if (locale === 'en' || site.candidateNote === null) return site.candidateNote;
+  const match = site.key
+    ? site.candidateNote.match(/^key `(.+)` is too generic to shortlist \((\d+)\+ matches\)$/)
+    : null;
+  return match && match[1] !== undefined && match[2] !== undefined
+    ? t(locale, 'flow.endCapTooGeneric', { key: match[1], count: match[2] })
+    : site.candidateNote;
+}
+
+/**
+ * The payload's "why there is no flow" sentence, rebuilt in the active locale.
+ *
+ * The server keeps sending the English `reason` as the compatibility fallback,
+ * and older servers have no code at all. Translation therefore keys off the
+ * stable code and keeps the original sentence whenever it cannot reproduce all
+ * of its inputs.
+ */
+export function flowReasonText(
+  payload: Pick<
+    WireFlowPayload,
+    'reason' | 'reasonCode' | 'reasonParams' | 'unresolved' | 'query'
+  >,
+  locale: Locale = 'en'
+): string | null {
+  if (locale === 'en' || payload.reason === null) return payload.reason;
+
+  switch (payload.reasonCode) {
+    case 'unresolved':
+      if (payload.unresolved.length === 0) return payload.reason;
+      return locale === 'zh-CN'
+        ? t(locale, 'flow.reason.unresolved', {
+            names: payload.unresolved.join('、'),
+          })
+        : payload.reason;
+    case 'no-directed-path': {
+      const { from, to } = payload.query;
+      const maxHops = payload.reasonParams?.maxHops;
+      return from !== null && to !== null && typeof maxHops === 'number'
+        ? t(locale, 'flow.reason.noDirectedPath', { from, to, maxHops })
+        : payload.reason;
+    }
+    case 'too-few-symbols':
+      return t(locale, 'flow.reason.tooFewSymbols');
+    case 'not-connected':
+      return t(locale, 'flow.reason.notConnected');
+    case 'trail-gone':
+      return t(locale, 'flow.reason.trailGone');
+    default:
+      return payload.reason;
+  }
+}
+
 /** Exact rendered height of an end cap, which its CSS then pins as a minimum. */
-export function endCapHeight(boundary: WireFlowBoundary): number {
-  const text = endCapText(boundary);
+export function endCapHeight(
+  boundary: WireFlowBoundary,
+  locale: Locale = 'en'
+): number {
+  const text = endCapText(boundary, locale);
   let h = END_CAP_PADDING * 2;
-  h += wrappedLines(`Where the graph stops. ${text.intro}`) * END_CAP_LINE;
+  h += wrappedLines(`${endCapLead(locale)} ${text.intro}`) * END_CAP_LINE;
   for (const site of text.sites) {
     h += END_CAP_GAP;
     h += wrappedLines(site.headline) * END_CAP_LINE;
@@ -317,19 +433,74 @@ function shortenSites(text: string): string {
  * anything still too long is cut with an ellipsis — the connector's tooltip
  * carries the untruncated text.
  */
-export function labelLinesFor(edge: WireFlowEdge): string[] {
-  return shortenSites(edge.label)
+export function labelLinesFor(
+  edge: WireFlowEdge,
+  locale: Locale = 'en'
+): string[] {
+  return shortenSites(flowEdgeLabelFor(edge, locale))
     .split(' \u00b7 ')
     .map((part) => part.trim())
     .filter(Boolean)
-    .map((part) =>
-      part.length > LABEL_MAX_CHARS ? `${part.slice(0, LABEL_MAX_CHARS - 1)}\u2026` : part
+    .map((part) => truncateToWidth(part, LABEL_MAX_CHARS));
+}
+
+/** A flow edge's connector text, rebuilt from the wire's semantic fields. */
+export function flowEdgeLabelFor(edge: WireFlowEdge, locale: Locale = 'en'): string {
+  const parts: string[] = [];
+  if (edge.synthesized) {
+    if (!edge.synthesizedBy && edge.label.trim()) {
+      // Public UI adapters may only provide the finished label. For a
+      // synthesized edge there is no plain protocol word to fall back to.
+      return edge.label;
+    }
+    if (!edge.synthesizedBy) return edge.label;
+    parts.push(
+      t(locale, 'flow.viaMechanism', {
+        mechanism: mechanismWord(edge.synthesizedBy, locale),
+      })
     );
+    if (edge.via) parts.push(shortenSites(edge.via));
+    if (edge.registeredAt) {
+      parts.push(t(locale, 'flow.registeredAt', { at: shortenSites(edge.registeredAt) }));
+    }
+  } else if (
+    locale === 'en' &&
+    edge.label.trim() &&
+    edge.label.trim() !== edge.kind.replace(/_/g, ' ')
+  ) {
+    // Older adapters and the public UI package hand the viewer a ready-made
+    // label with no semantic fields. Keep that contract working; the server
+    // sends the fields above, so its labels are the ones this function rebuilds.
+    return edge.label;
+  } else if (edge.upward) {
+    parts.push(t(locale, 'flow.calledBy'));
+  } else {
+    const key = `flow.edge.${edge.kind}` as MessageKey;
+    parts.push(
+      messages[locale][key] === undefined
+        ? edge.kind.replace(/_/g, ' ')
+        : t(locale, key, { kind: edge.kind })
+    );
+  }
+  return parts.join(' \u00b7 ');
+}
+
+function mechanismWord(mechanism: string, locale: Locale): string {
+  if (locale === 'en') return mechanism.replace(/-/g, ' ');
+  const key = `flow.mechanism.${mechanism}` as MessageKey;
+  return messages[locale][key] === undefined
+    ? mechanism.replace(/-/g, ' ')
+    : t(locale, key);
 }
 
 /** `line 2029`, or null when the edge carries no line. */
-export function lineLabelFor(edge: WireFlowEdge): string | null {
-  return typeof edge.line === 'number' && edge.line > 0 ? `line ${edge.line}` : null;
+export function lineLabelFor(
+  edge: WireFlowEdge,
+  locale: Locale = 'en'
+): string | null {
+  return typeof edge.line === 'number' && edge.line > 0
+    ? t(locale, 'flow.line', { line: edge.line })
+    : null;
 }
 
 /**
@@ -340,7 +511,11 @@ export function lineLabelFor(edge: WireFlowEdge): string | null {
  * drawn along the top of its columns — so picking a flow never re-sorts the
  * picture underneath the reader.
  */
-export function buildFlowLayout(flows: readonly WireFlow[], activeId: string | null): FlowLayout {
+export function buildFlowLayout(
+  flows: readonly WireFlow[],
+  activeId: string | null,
+  locale: Locale = 'en'
+): FlowLayout {
   const active = flows.find((f) => f.id === activeId) ?? flows[0] ?? null;
   const activeSteps = new Map<string, number>();
   active?.hops.forEach((hop, index) => activeSteps.set(hop.node.id, index));
@@ -464,7 +639,7 @@ export function buildFlowLayout(flows: readonly WireFlow[], activeId: string | n
     members.set(id, {
       id,
       width: END_CAP_WIDTH,
-      height: endCapHeight(cap.boundary),
+      height: endCapHeight(cap.boundary, locale),
       rank: capRank++,
       onActive: activeSteps.has(anchorId),
     });
@@ -496,14 +671,18 @@ export function buildFlowLayout(flows: readonly WireFlow[], activeId: string | n
   const labelled = [...links.entries()].map(([key, link]) => ({
     key,
     link,
-    lines: labelLinesFor(link.edge),
-    lineLabel: lineLabelFor(link.edge),
+    lines: labelLinesFor(link.edge, locale),
+    lineLabel: lineLabelFor(link.edge, locale),
   }));
   const gaps = Array.from({ length: Math.max(0, columns - 1) }, () => LINK_WIDTH);
   for (const { link, lines, lineLabel } of labelled) {
     const from = column.get(link.source) ?? 0;
     if (from < 0 || from >= gaps.length) continue;
-    const widest = Math.max(0, ...lines.map((l) => l.length), lineLabel?.length ?? 0);
+    const widest = Math.max(
+      0,
+      ...lines.map((l) => displayWidth(l)),
+      lineLabel ? displayWidth(lineLabel) : 0
+    );
     gaps[from] = Math.max(gaps[from] as number, Math.ceil(widest * LABEL_CHAR_WIDTH) + LABEL_PAD);
   }
 
@@ -574,21 +753,25 @@ export function buildFlowLayout(flows: readonly WireFlow[], activeId: string | n
     target: link.target,
     edge: link.edge,
     flows: link.flows,
-    label: link.edge.label,
+    label: flowEdgeLabelFor(link.edge, locale),
     labelLines: lines,
     lineLabel,
     dash: dashFor(link.edge),
     cap: false,
   }));
   for (const cap of endCaps) {
+    const capLabel = t(locale, 'flow.endOfStaticPath');
     linkLayouts.push({
       id: `${cap.anchorId}->${cap.id}`,
       source: cap.anchorId,
       target: cap.id,
       edge: null,
       flows: cap.flows,
-      label: 'end of static path',
-      labelLines: ['end of', 'static path'],
+        label: capLabel,
+      labelLines:
+        locale === 'en'
+          ? ['end of', 'static path']
+          : wrapToWidth(capLabel, LABEL_MAX_CHARS),
       lineLabel: null,
       dash: END_CAP_DASH,
       cap: true,

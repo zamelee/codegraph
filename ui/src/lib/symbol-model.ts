@@ -17,6 +17,8 @@ import type {
   WireRelation,
   WireSymbolPayload,
 } from './api';
+import { t, type Locale } from './i18n';
+import { kindWord } from './kinds';
 
 /* ------------------------------------------------------------- constants -- */
 
@@ -59,26 +61,32 @@ const QUIET_MEMBER_KINDS = new Set(['property', 'field', 'enum_member', 'constan
  * screen, and labelling every row "calls" is noise that hides the rows where
  * the relationship is something else.
  */
-export function edgeWord(edge: WireEdge): string {
+export function edgeWord(edge: WireEdge, locale: Locale = 'en'): string {
   switch (edge.kind) {
     case 'calls':
       return '';
     case 'instantiates':
-      return 'creates';
+      return t(locale, 'symbol.creates');
     case 'navigates':
-      return 'navigates to';
+      return t(locale, 'symbol.navigatesTo');
     case 'references':
-      return edge.valueRef ? 'passes as value' : 'uses type';
+      return t(
+        locale,
+        edge.valueRef ? 'symbol.passesAsValue' : 'symbol.usesType'
+      );
     default:
       return edge.kind;
   }
 }
 
 /** The distinct edge words for a relation, in first-seen order, blanks dropped. */
-export function relationWords(relation: WireRelation): string[] {
+export function relationWords(
+  relation: WireRelation,
+  locale: Locale = 'en'
+): string[] {
   const words: string[] = [];
   for (const edge of relation.edges) {
-    const word = edgeWord(edge);
+    const word = edgeWord(edge, locale);
     if (word && !words.includes(word)) words.push(word);
   }
   return words;
@@ -95,10 +103,13 @@ export function relationWhens(relation: WireRelation): string[] {
 }
 
 /** The synthesizer that produced this relation's edge, when one did. */
-export function synthesizedBy(relation: WireRelation): string | null {
+export function synthesizedBy(
+  relation: WireRelation,
+  locale: Locale = 'en'
+): string | null {
   if (!relation.synthesized) return null;
   const edge = relation.edges.find((e) => e.provenance === 'heuristic');
-  return edge?.synthesizedBy ?? edge?.via ?? 'synthesized';
+  return edge?.synthesizedBy ?? edge?.via ?? t(locale, 'symbol.synthesized');
 }
 
 export function basename(path: string): string {
@@ -212,7 +223,10 @@ export interface LineRef {
  * only names a type still gets its port: the port's claim is "something leaves
  * the graph from this line", and a type reference does.
  */
-export function refsByLine(payload: WireSymbolPayload): Map<number, LineRef[]> {
+export function refsByLine(
+  payload: WireSymbolPayload,
+  locale: Locale = 'en'
+): Map<number, LineRef[]> {
   const byLine = new Map<number, LineRef[]>();
   const add = (line: number, ref: LineRef): void => {
     const bucket = byLine.get(line);
@@ -223,7 +237,14 @@ export function refsByLine(payload: WireSymbolPayload): Map<number, LineRef[]> {
   for (const relation of [...payload.outgoing.items, ...payload.typesUsed]) {
     for (const edge of relation.edges) {
       if (!edge.line) continue;
-      const word = edgeWord(edge);
+      const word = edgeWord(edge, locale);
+      const confidence =
+        edge.confidence != null
+          ? t(locale, 'symbol.confidence', { value: edge.confidence })
+          : '';
+      const resolvedBy = edge.resolvedBy
+        ? t(locale, 'symbol.resolvedBy', { value: edge.resolvedBy })
+        : '';
       add(edge.line, {
         ident: lastSegment(relation.node.name),
         col: typeof edge.col === 'number' ? edge.col : null,
@@ -231,14 +252,14 @@ export function refsByLine(payload: WireSymbolPayload): Map<number, LineRef[]> {
         uncertain: relation.uncertain,
         outside: false,
         title:
-          `${word || 'calls'} ${relation.node.qualifiedName} — ${relation.node.file}:${relation.node.line}` +
-          (edge.confidence != null ? ` · confidence ${edge.confidence}` : '') +
-          (edge.resolvedBy ? ` · resolved by ${edge.resolvedBy}` : ''),
+          `${word || t(locale, 'symbol.callsWord')} ${relation.node.qualifiedName} — ${relation.node.file}:${relation.node.line}` +
+          (confidence ? ` · ${confidence}` : '') +
+          (resolvedBy ? ` · ${resolvedBy}` : ''),
       });
     }
   }
 
-  for (const ref of outsideRefs(payload.outsideIndex)) add(ref.line, ref.ref);
+  for (const ref of outsideRefs(payload.outsideIndex, locale)) add(ref.line, ref.ref);
   return byLine;
 }
 
@@ -267,7 +288,10 @@ export function graphCallLines(payload: WireSymbolPayload): number[] {
  * expression — is dropped rather than searched for in the line: a ref that
  * cannot match a token would silently claim the wrong one.
  */
-function outsideRefs(outside: WireOutsideIndex): Array<{ line: number; ref: LineRef }> {
+function outsideRefs(
+  outside: WireOutsideIndex,
+  locale: Locale = 'en'
+): Array<{ line: number; ref: LineRef }> {
   const out: Array<{ line: number; ref: LineRef }> = [];
   for (const sample of outside.samples) {
     if (!sample.line) continue;
@@ -281,7 +305,9 @@ function outsideRefs(outside: WireOutsideIndex): Array<{ line: number; ref: Line
         targetId: null,
         uncertain: false,
         outside: true,
-        title: `${sample.name} is not in the index — nothing here resolves it`,
+        title: t(locale, 'symbol.outsideTitle', {
+          name: sample.name ?? ident,
+        }),
       },
     });
   }
@@ -360,7 +386,10 @@ export interface CalleeRailModel {
   outsideTypeRefs: number;
 }
 
-export function buildCalleeRail(payload: WireSymbolPayload): CalleeRailModel {
+export function buildCalleeRail(
+  payload: WireSymbolPayload,
+  locale: Locale = 'en'
+): CalleeRailModel {
   const rows: CalleeRow[] = [];
   const uncertain: CalleeRow[] = [];
 
@@ -369,8 +398,8 @@ export function buildCalleeRail(payload: WireSymbolPayload): CalleeRailModel {
       relation,
       anchor: relation.lines[0] ?? null,
       lines: relation.lines,
-      words: relationWords(relation),
-      via: synthesizedBy(relation),
+      words: relationWords(relation, locale),
+      via: synthesizedBy(relation, locale),
       when: relationWhens(relation),
     };
     if (relation.uncertain) uncertain.push(row);
@@ -425,7 +454,10 @@ export interface CallerRailModel {
  * caller is a guess the reader should be able to see marked as one rather than
  * mixed into the same list as a resolved call. Both carry their counts.
  */
-export function buildCallerRail(payload: WireSymbolPayload): CallerRailModel {
+export function buildCallerRail(
+  payload: WireSymbolPayload,
+  locale: Locale = 'en'
+): CallerRailModel {
   const focalFile = payload.node.file;
   const byFile = new Map<string, CallerRow[]>();
   const uncertain: CallerRow[] = [];
@@ -434,9 +466,9 @@ export function buildCallerRail(payload: WireSymbolPayload): CallerRailModel {
   for (const relation of payload.incoming.items) {
     const row: CallerRow = {
       relation,
-      words: relationWords(relation),
+      words: relationWords(relation, locale),
       lines: relation.lines,
-      via: synthesizedBy(relation),
+      via: synthesizedBy(relation, locale),
       when: relationWhens(relation),
     };
     // Uncertainty wins over test-ness: a name-only guess is a claim about the
@@ -516,18 +548,43 @@ export function showsBody(kind: string, lines: number): boolean {
 }
 
 /** The kind word and the modifiers that belong beside a symbol's name. */
-export function kindPhrase(node: {
-  kind: string;
-  async?: boolean;
-  static?: boolean;
-  abstract?: boolean;
-  visibility?: string;
-}): string {
-  const parts = [node.kind === 'type_alias' ? 'type' : node.kind.replace(/_/g, ' ')];
-  if (node.async) parts.push('async');
-  if (node.static) parts.push('static');
-  if (node.abstract) parts.push('abstract');
-  if (node.visibility && node.visibility !== 'public') parts.push(node.visibility);
+export function kindPhrase(
+  node: {
+    kind: string;
+    async?: boolean;
+    static?: boolean;
+    abstract?: boolean;
+    visibility?: string;
+  },
+  locale: Locale = 'en'
+): string {
+  const kind =
+    locale === 'zh-CN'
+      ? node.kind === 'type_alias'
+        ? t(locale, 'symbol.kind.type')
+        : kindWord(node.kind, locale)
+      : node.kind === 'type_alias'
+        ? 'type'
+        : node.kind.replace(/_/g, ' ');
+  const parts = [kind];
+  if (node.async) parts.push(t(locale, 'symbol.modifier.async'));
+  if (node.static) parts.push(t(locale, 'symbol.modifier.static'));
+  if (node.abstract) parts.push(t(locale, 'symbol.modifier.abstract'));
+  if (node.visibility && node.visibility !== 'public') {
+    const visibility =
+      locale === 'zh-CN' && node.visibility === 'private'
+        ? t(locale, 'symbol.modifier.private')
+        : locale === 'zh-CN' && node.visibility === 'protected'
+          ? t(locale, 'symbol.modifier.protected')
+          : locale === 'zh-CN' && node.visibility === 'internal'
+            ? t(locale, 'symbol.modifier.internal')
+            : locale === 'zh-CN' && node.visibility === 'readonly'
+              ? t(locale, 'symbol.modifier.readonly')
+              : locale === 'zh-CN' && node.visibility === 'override'
+                ? t(locale, 'symbol.modifier.override')
+                : node.visibility;
+    parts.push(visibility);
+  }
   return parts.join(' · ');
 }
 

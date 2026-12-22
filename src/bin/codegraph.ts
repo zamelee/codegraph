@@ -2533,6 +2533,7 @@ ${BROWSER_ENV}=none to never open one.
       readOnlyReason: readOnly
         ? 'This viewer was started with --read-only, so trails cannot be saved.'
         : undefined,
+      readOnlyCode: readOnly ? 'read-only' : undefined,
     });
 
     let handle: UiServerHandle;

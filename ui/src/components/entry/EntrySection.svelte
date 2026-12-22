@@ -16,6 +16,8 @@
   import KindGlyph from '../KindGlyph.svelte';
   import { fileHref } from '../../lib/navigation';
   import type { EntryRow, EntrySection } from '../../lib/entry-model';
+  import { t } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   interface Props {
     section: EntrySection;
@@ -26,6 +28,7 @@
   }
 
   let { section, armed, onopen, onflow }: Props = $props();
+  let locale = $derived(getLocale());
 </script>
 
 <section class="sec" aria-labelledby={`entry-${section.id}`}>
@@ -67,15 +70,19 @@
               {/if}
               {#if row.flowFrom}
                 {@const label =
-                  armed === null ? 'Flow ›' : armed === row.id ? 'Cancel' : '→ here'}
+                  armed === null
+                    ? t(locale, 'entry.flowChip')
+                    : armed === row.id
+                      ? t(locale, 'common.cancel')
+                      : t(locale, 'entry.hereChip')}
                 <button
                   type="button"
                   class="chip"
                   title={armed === null
-                    ? `Start a flow from ${row.flowFrom}`
+                    ? t(locale, 'entry.flowStartTitle', { name: row.flowFrom })
                     : armed === row.id
-                      ? 'Stop drawing a flow from here'
-                      : `Draw the path that ends at ${row.flowFrom}`}
+                      ? t(locale, 'entry.flowCancelTitle')
+                      : t(locale, 'entry.flowEndTitle', { name: row.flowFrom })}
                   data-entry-flow={row.id}
                   onclick={() => onflow(row)}>{label}</button
                 >
@@ -90,8 +97,11 @@
 
   {#if section.shown < section.total}
     <p class="note dim">
-      Showing {section.shown} of {section.floor ? 'at least ' : ''}{section.total} — the rest are in
-      the index, not on this list.
+      {t(
+        locale,
+        section.floor ? 'entry.showingFloored' : 'entry.showing',
+        { shown: section.shown, total: section.total }
+      )}
     </p>
   {/if}
 </section>

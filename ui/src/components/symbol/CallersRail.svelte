@@ -15,8 +15,10 @@
   import KindGlyph from '../KindGlyph.svelte';
   import { fileHref } from '../../lib/navigation';
   import { hot, railFocus } from '../../lib/focus.svelte';
-  import { basename, plural, type CallerRailModel, type CallerRow } from '../../lib/symbol-model';
+  import { basename, type CallerRailModel, type CallerRow } from '../../lib/symbol-model';
   import type { WireNodeRef } from '../../lib/api';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t, tCountUnit } from '../../lib/i18n';
 
   interface Props {
     model: CallerRailModel;
@@ -29,9 +31,13 @@
 
   let { model, originId, exported, onstepUp }: Props = $props();
 
+  let locale = $derived(getLocale());
+
   /** A file node's own "symbol" is the file's top level; say so. */
   function rowName(node: WireNodeRef): string {
-    return node.kind === 'file' ? `${basename(node.file)} (top level)` : node.name;
+    return node.kind === 'file'
+      ? t(locale, 'symbol.topLevel', { name: basename(node.file) })
+      : node.name;
   }
 
   function rowTitle(row: CallerRow): string {
@@ -52,22 +58,22 @@
 </script>
 
 <div class="rail-h">
-  <span>Called by <span class="n">{model.total}</span></span>
-  <span class="hint">← step up</span>
+  <span>{t(locale, 'symbol.calledBy')} <span class="n">{model.total}</span></span>
+  <span class="hint">{t(locale, 'symbol.stepUp')}</span>
 </div>
 
 {#if model.total === 0}
   <div class="note">
-    Nothing in the graph calls or references this symbol{exported
-      ? ' — it is exported, so callers may live outside the index (or it is an entry point).'
-      : '.'}
+    {t(locale, exported ? 'symbol.callerEmptyExported' : 'symbol.callerEmpty')}
   </div>
 {/if}
 
 {#each model.groups as group, groupIndex (group.file)}
   <div class="filegroup">
     <div class="fpath">
-      <a href={fileHref(group.file)} title={group.file}>{group.same ? 'same file' : group.file}</a>
+      <a href={fileHref(group.file)} title={group.file}>
+        {group.same ? t(locale, 'symbol.sameFile') : group.file}
+      </a>
       <b>{group.rows.length}</b>
     </div>
     {#each group.rows as row, rowIndex (row.relation.node.id)}
@@ -96,22 +102,24 @@
           <div class="nm">{rowName(node)}</div>
           <div class="meta">
             {#if row.words.length > 0}<span class="kindlbl">{row.words.join(', ')}</span>{/if}
-            {#each row.when as w (w)}<span class="tag when" title="The call runs only under this condition — read from the source as it is now"
-                >when {w}</span
+            {#each row.when as w (w)}<span class="tag when" title={t(locale, 'symbol.whenTitle')}
+                >{t(locale, 'symbol.when', { condition: w })}</span
               >{/each}
             {#each row.lines as line (line)}
               <button
                 type="button"
                 class="chip"
-                title={`Open ${node.name} at line ${line}`}
+                title={t(locale, 'symbol.openAt', { name: node.name, line })}
                 onclick={(e) => {
                   e.stopPropagation();
                   onstepUp(node, line);
                 }}>:{line}</button
               >
             {/each}
-            {#if row.via}<span class="kindlbl">via {row.via}</span>{/if}
-            {#if isOrigin}<span class="kindlbl">you came from here</span>{/if}
+            {#if row.via}
+              <span class="kindlbl">{t(locale, 'symbol.via', { via: row.via })}</span>
+            {/if}
+            {#if isOrigin}<span class="kindlbl">{t(locale, 'symbol.origin')}</span>{/if}
           </div>
         </div>
       </div>
@@ -122,9 +130,13 @@
 {#if model.tests.rows.length > 0}
   <details class="fold">
     <summary>
-      Tests <span class="dim"
-        >· {plural(model.tests.calls, 'call')} from {plural(model.tests.files.length, 'file')}</span
-      >
+      {t(locale, 'symbol.tests')}
+      <span class="dim">
+        {t(locale, 'symbol.testsMeta', {
+          calls: tCountUnit(locale, 'calls', model.tests.calls),
+          files: tCountUnit(locale, 'files', model.tests.files.length),
+        })}
+      </span>
     </summary>
     <div class="body">
       {#each model.tests.rows as row (row.relation.node.id)}
@@ -158,10 +170,12 @@
 {#if model.uncertain.length > 0}
   <details class="fold">
     <summary>
-      Uncertain <span class="dim"
-        >· {model.uncertain.length} name-only match{model.uncertain.length === 1 ? '' : 'es'},
-        confidence &lt; 0.6</span
-      >
+      {t(locale, 'symbol.uncertain')}
+      <span class="dim">
+        {t(locale, 'symbol.uncertainMeta', {
+          matches: tCountUnit(locale, 'nameOnlyMatches', model.uncertain.length),
+        })}
+      </span>
     </summary>
     <div class="body">
       {#each model.uncertain as row (row.relation.node.id)}
@@ -199,8 +213,7 @@
 
 {#if model.hiddenGroups > 0}
   <div class="note">
-    +{model.hiddenGroups} more caller{model.hiddenGroups === 1 ? '' : 's'} not shown — this symbol
-    has more than the rail lists.
+    {t(locale, 'symbol.hiddenCallers', { count: model.hiddenGroups })}
   </div>
 {/if}
 

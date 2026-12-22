@@ -34,7 +34,7 @@ import type { CodeGraph } from '../../index';
 import type { Edge, Node } from '../../types';
 import { isTestFile } from '../../search/query-utils';
 import { buildOutlineEntries, type WireOutlineEntry } from './file';
-import { readFileShape, resolveRequestedFile } from './source';
+import { readFileShape, resolveRequestedFile, type SourceReasonCode } from './source';
 import { badRequest } from './respond';
 import {
   firstLine,
@@ -123,6 +123,8 @@ export interface WireFileCodePayload {
   drift: boolean;
   /** Why, when there is something to say beyond the flag. */
   reason?: string;
+  /** Stable reason id for the viewer's localized source note. */
+  reasonCode?: SourceReasonCode;
   /** The file's symbols in source order — the same rows `/api/file` draws. */
   outline: WireList<WireOutlineEntry>;
   /** One row per (calling symbol, called symbol) pair, in call-site order. */
@@ -179,6 +181,7 @@ export function buildFileCode(
     },
     drift: shape.drift,
     ...(shape.reason ? { reason: shape.reason } : {}),
+    ...(shape.reasonCode ? { reasonCode: shape.reasonCode } : {}),
     outline: wireList(outline, outlineTotal),
     calls: wireList(calls, callTotal),
     outside: wireList(outside.items, outside.total),

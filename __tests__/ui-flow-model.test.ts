@@ -14,8 +14,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildFlowLayout,
+  boundaryCandidateNote,
+  boundarySiteLabel,
   cardHeight,
   dashFor,
+  flowEdgeLabelFor,
+  flowReasonText,
   labelLinesFor,
   lineLabelFor,
   CARD_WIDTH,
@@ -39,6 +43,7 @@ import type {
   WireFlowBoundary,
   WireFlowEdge,
   WireFlowHop,
+  WireFlowPayload,
   WireNodeRef,
 } from '../ui/src/lib/api';
 
@@ -136,6 +141,19 @@ function boundary(over: Partial<WireFlowBoundary> = {}): WireFlowBoundary {
   };
 }
 
+function payload(over: Partial<WireFlowPayload> = {}): WireFlowPayload {
+  return {
+    query: { kind: 'directed', from: 'a', to: 'b', symbols: ['a', 'b'] },
+    flows: [],
+    ambiguous: [],
+    unresolved: [],
+    reason: 'No chain of calls reaches b from a.',
+    index: { lastIndexedAt: 1, edges: 2, files: 1 },
+    timing: { elapsedMs: 1 },
+    ...over,
+  };
+}
+
 /* ---------------------------------------------------------------- tests -- */
 
 describe('cardHeight', () => {
@@ -182,6 +200,19 @@ describe('labelLinesFor', () => {
     expect(lines[0]!.length).toBe(LABEL_MAX_CHARS);
     expect(lines[0]!.endsWith('…')).toBe(true);
   });
+
+  it('localizes the connector and keeps the mechanism and wiring site intact', () => {
+    const synthesized = edge({
+      synthesized: true,
+      synthesizedBy: 'callback',
+      via: 'onUpdate',
+      registeredAt: 'src/deep/nested/wire.ts:88',
+    });
+    expect(labelLinesFor(synthesized, 'zh-CN')).toEqual(['经由 回调', 'onUpdate', '注册于 wire.ts:88']);
+    expect(flowEdgeLabelFor(edge(), 'zh-CN')).toBe('调用');
+    expect(flowEdgeLabelFor(edge({ kind: 'references' }), 'zh-CN')).toBe('引用');
+    expect(flowEdgeLabelFor(edge({ upward: true }), 'zh-CN')).toBe('由以下符号调用');
+  });
 });
 
 describe('lineLabelFor', () => {
@@ -189,6 +220,54 @@ describe('lineLabelFor', () => {
     expect(lineLabelFor(edge({ line: 2029 }))).toBe('line 2029');
     expect(lineLabelFor(edge())).toBeNull();
     expect(lineLabelFor(edge({ line: 0 }))).toBeNull();
+  });
+});
+
+describe('flowReasonText', () => {
+  it('keeps the server sentence in English or when no code is present', () => {
+    const p = payload({ reasonCode: 'not-connected', reason: 'Those symbols do not connect.' });
+    expect(flowReasonText(p)).toBe('Those symbols do not connect.');
+    expect(flowReasonText(payload({ reason: 'Custom server sentence.' }), 'zh-CN')).toBe(
+      'Custom server sentence.'
+    );
+  });
+
+  it('localizes all five built-in reasons and falls back on missing inputs', () => {
+    expect(
+      flowReasonText(
+        payload({
+          reason: 'gone names nothing in this index.',
+          reasonCode: 'unresolved',
+          unresolved: ['gone'],
+        }),
+        'zh-CN'
+      )
+    ).toBe('索引中不存在 gone。');
+    expect(
+      flowReasonText(
+        payload({
+          reason: 'No chain of calls reaches sync from read.',
+          reasonCode: 'no-directed-path',
+          reasonParams: { from: 'read', to: 'sync', maxHops: 7 },
+        }),
+        'zh-CN'
+      )
+    ).toContain('7 跳内');
+    expect(
+      flowReasonText(payload({ reasonCode: 'too-few-symbols' }), 'zh-CN')
+    ).toContain('至少命名两个符号');
+    expect(flowReasonText(payload({ reasonCode: 'not-connected' }), 'zh-CN')).toBe(
+      '这些符号之间没有直接调用，也没有经过一个中间符号的调用。'
+    );
+    expect(flowReasonText(payload({ reasonCode: 'trail-gone' }), 'zh-CN')).toContain(
+      '这条轨迹上的符号'
+    );
+    expect(
+      flowReasonText(
+        payload({ reasonCode: 'no-directed-path', reasonParams: {}, reason: 'raw fallback' }),
+        'zh-CN'
+      )
+    ).toBe('raw fallback');
   });
 });
 
@@ -361,6 +440,18 @@ describe('endCapText', () => {
       boundary({ further: { total: 4, shown: 0, truncated: true, items: [] } })
     );
     expect(many.further).toContain('4 further resolved calls ');
+  });
+
+  it('localizes the dispatch form and its explanatory note from stable ids', () => {
+    const b = boundary();
+    b.sites[0]!.candidates = [];
+    b.sites[0]!.candidateNote = 'key `save` is too generic to shortlist (12+ matches)';
+
+    expect(boundarySiteLabel(b.sites[0]!, 'zh-CN')).toBe('计算成员调用');
+    expect(boundaryCandidateNote(b.sites[0]!, 'zh-CN')).toBe(
+      '键 `save` 过于通用，无法筛出候选（12+ 个匹配）'
+    );
+    expect(endCapText(b, 'zh-CN').sites[0]!.headline).toBe('计算成员调用，第 61 行');
   });
 });
 

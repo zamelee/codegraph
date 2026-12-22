@@ -22,6 +22,8 @@
   import { Handle, Position } from '@xyflow/svelte';
   import { endCapText, type FlowEndCapLayout } from '../../lib/flow-model';
   import { basename } from '../../lib/symbol-model';
+  import { t } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   interface Props {
     data: {
@@ -33,7 +35,8 @@
 
   let { data }: Props = $props();
   let cap = $derived(data.cap);
-  let text = $derived(endCapText(cap.boundary));
+  let locale = $derived(getLocale());
+  let text = $derived(endCapText(cap.boundary, locale));
 </script>
 
 <div
@@ -43,13 +46,16 @@
 >
   <Handle type="target" position={Position.Left} id="in" isConnectable={false} />
 
-  <p class="lead"><b>Where the graph stops.</b> {text.intro}</p>
+  <p class="lead">
+    <b>{t(locale, 'flow.endCapLead')}</b>
+    {text.intro}
+  </p>
 
   {#each text.sites as site, i (i)}
     <div class="site">
       <p class="form">{site.headline}</p>
       {#if site.key !== null}
-        <p class="key">key <span class="mono">{site.key}</span></p>
+        <p class="key">{t(locale, 'flow.key')} <span class="mono">{site.key}</span></p>
       {/if}
       {#each site.notes as note (note)}
         <p class="soft">{note}</p>

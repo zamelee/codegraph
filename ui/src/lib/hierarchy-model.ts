@@ -14,6 +14,7 @@
  */
 
 import type { WireHierarchy, WireHierarchyNode, WireNodeDetail, WireNodeRef } from './wire';
+import { t, type Locale } from './i18n';
 
 /** Row height, in px. Fixed, so connector geometry is arithmetic. */
 export const HIER_ROW_H = 24;
@@ -99,7 +100,8 @@ export interface HierarchyModel {
  */
 export function buildHierarchyModel(
   hierarchy: WireHierarchy,
-  focus: WireNodeDetail
+  focus: WireNodeDetail,
+  locale: Locale = 'en'
 ): HierarchyModel {
   const rows: HierarchyRow[] = [];
 
@@ -187,9 +189,12 @@ export function buildHierarchyModel(
     focusIndex,
     foldFrom,
     foldCount: folded.length,
-    foldNoun: nounFor(folded.map((r) => r.entry).filter((e): e is WireHierarchyNode => !!e)),
-    headline: headlineFor(hierarchy, focus),
-    note: noteFor(hierarchy),
+    foldNoun: nounFor(
+      folded.map((r) => r.entry).filter((e): e is WireHierarchyNode => !!e),
+      locale
+    ),
+    headline: headlineFor(hierarchy, focus, locale),
+    note: noteFor(hierarchy, locale),
   };
 }
 
@@ -200,12 +205,14 @@ export function buildHierarchyModel(
  * actually is; a fan of `extends` edges is a class family, and calling those
  * implementations would be wrong in every language that has both.
  */
-function nounFor(entries: readonly WireHierarchyNode[]): string {
-  if (entries.length === 0) return 'subtypes';
+function nounFor(entries: readonly WireHierarchyNode[], locale: Locale): string {
+  if (entries.length === 0) return t(locale, 'symbol.hierarchy.noun.subtypes');
   const implementsCount = entries.filter((e) => e.relation === 'implements').length;
-  if (implementsCount === entries.length) return 'implementations';
-  if (implementsCount === 0) return 'subclasses';
-  return 'subtypes';
+  if (implementsCount === entries.length) {
+    return t(locale, 'symbol.hierarchy.noun.implementations');
+  }
+  if (implementsCount === 0) return t(locale, 'symbol.hierarchy.noun.subclasses');
+  return t(locale, 'symbol.hierarchy.noun.subtypes');
 }
 
 /**
@@ -215,25 +222,35 @@ function nounFor(entries: readonly WireHierarchyNode[]): string {
  * counting the rows: that a call through this type does not go anywhere in
  * particular. Everything else the tree says for itself.
  */
-function headlineFor(hierarchy: WireHierarchy, focus: WireNodeDetail): string {
+function headlineFor(
+  hierarchy: WireHierarchy,
+  focus: WireNodeDetail,
+  locale: Locale
+): string {
   if (hierarchy.polymorphic) {
-    return `A call through ${focus.name} dispatches to ${hierarchy.implementers} implementations — no single static target.`;
+    return t(locale, 'symbol.hierarchy.polymorphic', {
+      name: focus.name,
+      count: hierarchy.implementers,
+    });
   }
   return '';
 }
 
 /** What the payload is NOT saying, when it is not saying all of it. */
-function noteFor(hierarchy: WireHierarchy): string {
+function noteFor(hierarchy: WireHierarchy, locale: Locale): string {
   const parts: string[] = [];
   if (hierarchy.descendants.truncated) {
-    parts.push(
-      `Showing ${hierarchy.descendants.shown} of ${hierarchy.descendants.total} subtypes`
-    );
+    parts.push(t(locale, 'symbol.hierarchy.truncated', {
+      shown: hierarchy.descendants.shown,
+      total: hierarchy.descendants.total,
+    }));
   } else if (hierarchy.bounded) {
-    parts.push('Deeper subtypes exist below the levels walked');
+    parts.push(t(locale, 'symbol.hierarchy.deeper'));
   }
   if (hierarchy.ancestors.truncated) {
-    parts.push(`${hierarchy.ancestors.total - hierarchy.ancestors.shown} more supertypes above`);
+    parts.push(t(locale, 'symbol.hierarchy.moreAbove', {
+      count: hierarchy.ancestors.total - hierarchy.ancestors.shown,
+    }));
   }
   return parts.join(' · ');
 }

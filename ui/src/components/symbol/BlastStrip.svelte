@@ -13,8 +13,9 @@
 -->
 <script lang="ts">
   import { fileHref } from '../../lib/navigation';
-  import { plural } from '../../lib/symbol-model';
   import type { WireBlastScale, WireBlastSummary } from '../../lib/api';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t, tCountUnit } from '../../lib/i18n';
 
   interface Props {
     blast: WireBlastSummary;
@@ -25,6 +26,7 @@
   }
 
   let { blast, scale, testCalls, testFiles }: Props = $props();
+  let locale = $derived(getLocale());
 
   let maxDirect = $derived(Math.max(1, scale?.maxDirect ?? 0, blast.direct));
   let maxWithin = $derived(Math.max(1, scale?.maxWithinHops ?? 0, blast.withinHops));
@@ -35,34 +37,45 @@
 
 <div class="blast">
   <div class="bh">
-    <b>Blast radius</b>
-    <span class="stat"><strong>{blast.direct}</strong> direct dependent{blast.direct === 1 ? '' : 's'}</span>
-    <span class="stat"><strong>{blast.withinHops}</strong> within {blast.hops} hops</span>
-    <span class="stat"><strong>{blast.files}</strong> file{blast.files === 1 ? '' : 's'}</span>
-    <span class="stat"><strong>{blast.testFiles}</strong> test file{blast.testFiles === 1 ? '' : 's'}</span>
+    <b>{t(locale, 'symbol.blast.title')}</b>
+    <span class="stat">
+      <strong>{blast.direct}</strong> {t(locale, 'symbol.blast.directDependents')}
+    </span>
+    <span class="stat">
+      {t(locale, 'symbol.blast.withinHops', {
+        count: blast.withinHops,
+        hops: blast.hops,
+      })}
+    </span>
+    <span class="stat">{tCountUnit(locale, 'files', blast.files)}</span>
+    <span class="stat">{tCountUnit(locale, 'testFiles', blast.testFiles)}</span>
     {#if blast.routes > 0}
-      <span class="stat"><strong>{blast.routes}</strong> route{blast.routes === 1 ? '' : 's'}</span>
+      <span class="stat">{tCountUnit(locale, 'routes', blast.routes)}</span>
     {/if}
   </div>
 
   <div
     class="bar"
-    title={`Scaled to the widest radius in the index: ${maxWithin} symbols within ${blast.hops} hops.`}
+    title={t(locale, 'symbol.blast.barTitle', {
+      symbols: maxWithin,
+      hops: blast.hops,
+    })}
   >
     <i style:width={`${share(blast.withinHops, maxWithin)}%`}></i>
     <i class="direct" style:width={`${share(blast.direct, maxDirect)}%`}></i>
   </div>
 
   <div class="legend">
-    dark: direct dependents · light: within {blast.hops} hops — scaled to the widest radius in the
-    index{#if scale?.estimated}{' '}<span class="dim"
-        >(measured across its {scale.sampled} most-depended-on symbols)</span
+    {t(locale, 'symbol.blast.legendDirect')} ·
+    {t(locale, 'symbol.blast.legendWithin', { hops: blast.hops })} —
+    {t(locale, 'symbol.blast.legendScale')}{#if scale?.estimated}{' '}<span class="dim"
+        >{t(locale, 'symbol.blast.legendEstimated', { count: scale.sampled })}</span
       >{/if}
   </div>
 
   {#if blast.topFiles.length > 0}
     <details>
-      <summary>What would need re-checking if this changed</summary>
+      <summary>{t(locale, 'symbol.blast.details')}</summary>
       <div class="body">
         {#each blast.topFiles as entry (entry.file)}
           <div class="fp">
@@ -71,12 +84,16 @@
           </div>
         {/each}
         {#if blast.files > blast.topFiles.length}
-          <div class="fp dim">+{blast.files - blast.topFiles.length} more files</div>
+          <div class="fp dim">
+            {t(locale, 'symbol.blast.moreFiles', { count: blast.files - blast.topFiles.length })}
+          </div>
         {/if}
         {#if testCalls > 0}
           <div class="note">
-            plus {plural(testCalls, 'call')} from {plural(testFiles, 'test file')} — the tests that
-            would catch a regression.
+            {t(locale, 'symbol.blast.testsNote', {
+              calls: tCountUnit(locale, 'calls', testCalls),
+              files: tCountUnit(locale, 'testFiles', testFiles),
+            })}
           </div>
         {/if}
       </div>

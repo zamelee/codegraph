@@ -7,6 +7,8 @@
 -->
 <script lang="ts">
   import { fileHref } from '../../lib/navigation';
+  import { getLocale } from '../../lib/locale.svelte';
+  import { t } from '../../lib/i18n';
 
   interface Props {
     path: string;
@@ -16,20 +18,21 @@
   }
 
   let { path, line, source }: Props = $props();
+  let locale = $derived(getLocale());
 </script>
 
-<nav class="modes" aria-label="File view mode">
+<nav class="modes" aria-label={t(locale, 'file.mode.label')}>
   <a
     class="mode"
     class:on={!source}
     href={fileHref(path, line ? { line } : {})}
-    aria-current={!source ? 'page' : undefined}>Outline</a
+    aria-current={!source ? 'page' : undefined}>{t(locale, 'file.mode.outline')}</a
   >
   <a
     class="mode"
     class:on={source}
     href={fileHref(path, { source: true, ...(line ? { line } : {}) })}
-    aria-current={source ? 'page' : undefined}>Source</a
+    aria-current={source ? 'page' : undefined}>{t(locale, 'file.mode.source')}</a
   >
 </nav>
 

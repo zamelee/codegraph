@@ -53,6 +53,10 @@
   import { liveRefresh } from '../lib/live.svelte';
   import { fileHref, navigate, symbolHref } from '../lib/navigation';
   import { arrivedFrom, walkTo } from '../lib/walk';
+  import { getLocale } from '../lib/locale.svelte';
+  import { t } from '../lib/i18n';
+  import { kindWord } from '../lib/kinds';
+  import { sourceReasonText } from '../lib/source-reason';
 
   interface Props {
     id: string;
@@ -90,6 +94,7 @@
   let source = $state<WireSource | null>(null);
   let failure = $state<ApiFailure | null>(null);
   let loading = $state(true);
+  let locale = $derived(getLocale());
 
   let innerEl = $state<HTMLDivElement | null>(null);
   let centerEl = $state<HTMLElement | null>(null);
@@ -233,9 +238,9 @@
 
   /* -------------------------------------------------------------- models -- */
 
-  let callers = $derived(payload ? buildCallerRail(payload) : null);
-  let callees = $derived(payload ? buildCalleeRail(payload) : null);
-  let refs = $derived(payload ? refsByLine(payload) : new Map<number, LineRef[]>());
+  let callers = $derived(payload ? buildCallerRail(payload, locale) : null);
+  let callees = $derived(payload ? buildCalleeRail(payload, locale) : null);
+  let refs = $derived(payload ? refsByLine(payload, locale) : new Map<number, LineRef[]>());
   let outline = $derived(payload ? buildOutline(payload) : []);
 
   let wantsBody = $derived(payload ? showsBody(payload.node.kind, payload.node.lines) : false);
@@ -286,9 +291,11 @@
   let emptyCalleeReason = $derived.by(() => {
     if (!payload) return '';
     if (!wantsBody) {
-      return `A ${payload.node.kind.replace(/_/g, ' ')} makes no calls itself — its members do. Open one from the outline.`;
+      return t(locale, 'symbol.emptyContainerCalls', {
+        kind: kindWord(payload.node.kind, locale),
+      });
     }
-    return 'This symbol makes no resolved calls — a leaf.';
+    return t(locale, 'symbol.emptyLeafCalls');
   });
 
   /* ------------------------------------------------------------ movement -- */
@@ -456,7 +463,7 @@
     rows.forEach((row, index) => {
       const ry = rowCentres[index];
       if (ry == null) return;
-      const via = synthesizedBy(row.relation);
+      const via = synthesizedBy(row.relation, locale);
       for (const callLine of row.lines) {
         const ly = lineCentre(callLine);
         if (ly === null) continue;
@@ -536,18 +543,22 @@
 {#if failure}
   <div class="scroll">
     <div class="emptystate">
-      <h2>{failure.code === 'not-found' ? 'No such symbol' : 'Could not load this symbol'}</h2>
+      <h2>
+        {failure.code === 'not-found'
+          ? t(locale, 'symbol.notFound')
+          : t(locale, 'symbol.loadFailure')}
+      </h2>
       <p>{failure.message}</p>
       {#if failure.guidance}<p class="dim">{failure.guidance}</p>{/if}
     </div>
   </div>
 {:else if loading || !payload || !callers || !callees}
   <div class="scroll">
-    <div class="emptystate"><p class="dim">Loading…</p></div>
+    <div class="emptystate"><p class="dim">{t(locale, 'symbol.loading')}</p></div>
   </div>
 {:else}
   <div class="focus">
-    <aside class="rail-left" bind:this={leftRailEl} aria-label="Called by">
+    <aside class="rail-left" bind:this={leftRailEl} aria-label={t(locale, 'symbol.aria.calledBy')}>
       <CallersRail
         model={callers}
         originId={originLeft}
@@ -567,13 +578,13 @@
             <div class="banner">
               <DriftBanner file={payload.node.file}>
                 {#if driftTooLong}
-                  indexed line ranges may be shifted, and the file is too long to stand in for
-                  this symbol's body here —
-                  <a href={fileHref(payload.node.file, { source: true })}>open its current source</a>.
-                  The next sync picks it up.
+                  {t(locale, 'symbol.driftTooLongBefore')}
+                  <a href={fileHref(payload.node.file, { source: true })}>
+                    {t(locale, 'symbol.driftTooLongLink')}
+                  </a>
+                  {t(locale, 'symbol.driftTooLongAfter')}
                 {:else}
-                  indexed line ranges may be shifted; showing the file's current source. The next
-                  sync picks it up.
+                  {t(locale, 'symbol.driftInline')}
                 {/if}
               </DriftBanner>
             </div>
@@ -598,7 +609,14 @@
           {:else if !wantsBody}
             <!-- The outline below IS the body for a container this size. -->
           {:else if source}
-            <div class="note">{source.reason ?? 'Source is not available for this symbol.'}</div>
+            <div class="note">
+              {sourceReasonText(
+                source.reason,
+                source.reasonCode,
+                locale,
+                'source'
+              ) ?? t(locale, 'symbol.sourceUnavailable')}
+            </div>
           {/if}
 
           {#if outline.length > 0}
@@ -620,7 +638,7 @@
           {/if}
         </section>
 
-        <aside class="rail-right" bind:this={railEl} aria-label="Calls">
+        <aside class="rail-right" bind:this={railEl} aria-label={t(locale, 'symbol.aria.calls')}>
           <CalleeRail
             model={callees}
             {tops}

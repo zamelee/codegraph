@@ -26,8 +26,15 @@
   import { navigate, symbolHref } from '../lib/navigation';
   import { trail, encodeTrail, type TrailHop } from '../lib/trail.svelte';
   import { decodeTrail } from '../lib/trail-codec';
-  import { buildFlowLayout, type FlowCardLayout, type FlowLayout } from '../lib/flow-model';
+  import {
+    buildFlowLayout,
+    flowReasonText,
+    type FlowCardLayout,
+    type FlowLayout,
+  } from '../lib/flow-model';
   import { basename } from '../lib/symbol-model';
+  import { t, tCountUnit, type Locale } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     from: string | null;
@@ -43,6 +50,7 @@
   let error = $state<string | null>(null);
   let loading = $state(true);
   let picked = $state<string | null>(null);
+  let locale = $derived(getLocale());
   /** True when the picker is on "All paths" — the union is drawn as a DAG. */
   let showAll = $state(false);
 
@@ -104,7 +112,7 @@
     showAll ? flows : flows.filter((f) => f.id === picked).slice(0, 1)
   );
   const layout = $derived<FlowLayout | null>(
-    shown.length === 0 ? null : buildFlowLayout(showAll ? flows : shown, picked)
+    shown.length === 0 ? null : buildFlowLayout(showAll ? flows : shown, picked, locale)
   );
   const activeFlow = $derived(flows.find((f) => f.id === picked) ?? flows[0] ?? null);
 
@@ -213,17 +221,17 @@
     if (next) openCard(next);
   }
 
-  function note(p: WireFlowPayload): string {
+  function note(p: WireFlowPayload, locale: Locale): string {
     if (p.query.kind === 'trail') {
-      return 'Your trail, read as a flow: each card is opened at the line that carried you to the next one.';
+      return t(locale, 'flow.noteTrail');
     }
     if (p.flows.some((f) => f.partial)) {
-      return 'No static path connects them. The card is where the looking stopped — a call whose target is chosen at runtime — and the cap names the form, the key and who could be on the other side.';
+      return t(locale, 'flow.notePartial');
     }
     if (p.query.kind === 'directed') {
-      return 'Every card is a call the graph recorded. A dashed link is a hop no one can see in the source — a callback, an interface, a re-render — and it names where it was wired.';
+      return t(locale, 'flow.noteDirected');
     }
-    return 'The longest call path among the symbols you named, the same one codegraph_explore leads with.';
+    return t(locale, 'flow.noteLongest');
   }
 
   /**
@@ -235,28 +243,31 @@
    */
   const exportLabel = $derived(
     showAll && flows.length > 1
-      ? `all ${flows.length} paths`
-      : (activeFlow?.label ?? 'flow')
+      ? t(locale, 'flow.exportAll', { count: flows.length })
+      : (activeFlow?.label ?? t(locale, 'flow.exportFlow'))
   );
 
   function buildSvg(scale: number): string {
-    if (layout === null) throw new Error('There is no strip to export yet.');
+    if (layout === null) throw new Error(t(locale, 'flow.exportEmpty'));
     const hops = activeFlow?.hops.length ?? 0;
     return flowSvg(layout, {
       scale,
       activeFlowId: picked,
       showAll,
-      caption: showAll ? exportLabel : `${exportLabel}${hops > 1 ? ` · ${hops} hops` : ''}`,
+      locale,
+      caption: showAll
+        ? exportLabel
+        : `${exportLabel}${hops > 1 ? ` · ${tCountUnit(locale, 'hops', hops)}` : ''}`,
     });
   }
 </script>
 
 <div class="flowview">
   <header class="fhead">
-    <h1>Flow</h1>
+    <h1>{t(locale, 'flow.title')}</h1>
     {#if flows.length > 0}
       <select
-        aria-label="Which path to draw"
+        aria-label={t(locale, 'flow.chooserAria')}
         value={showAll ? ALL : (picked ?? '')}
         onchange={(event) => {
           const value = (event.currentTarget as HTMLSelectElement).value;
@@ -266,16 +277,18 @@
       >
         {#each flows as flow (flow.id)}
           <option value={flow.id}
-            >{flow.label}{flow.hops.length > 1 ? ` · ${flow.hops.length} hops` : ''}</option
+            >{flow.label}{flow.hops.length > 1
+              ? ` · ${tCountUnit(locale, 'hops', flow.hops.length)}`
+              : ''}</option
           >
         {/each}
         {#if flows.length > 1}
-          <option value={ALL}>All {flows.length} paths</option>
+          <option value={ALL}>{t(locale, 'flow.allPaths', { count: flows.length })}</option>
         {/if}
       </select>
     {/if}
     {#if payload}
-      <p class="note">{note(payload)}</p>
+      <p class="note">{note(payload, locale)}</p>
     {/if}
     {#if layout !== null}
       <ExportButtons build={buildSvg} filename={exportFilename('flow', exportLabel)} />
@@ -285,27 +298,30 @@
   <div class="fstage">
     {#if error !== null}
       <div class="state">
-        <h2>The flow could not be built</h2>
+        <h2>{t(locale, 'flow.errorTitle')}</h2>
         <p>{error}</p>
       </div>
     {:else if loading && payload === null}
-      <div class="state"><p class="dim">Following the calls…</p></div>
+      <div class="state"><p class="dim">{t(locale, 'flow.loading')}</p></div>
     {:else if payload === null}
       <div class="state">
-        <h2>Nothing to follow yet</h2>
+        <h2>{t(locale, 'flow.emptyTitle')}</h2>
         <p>
-          Ask for a path in the search box — “how does execute reach getFile”, or
-          <span class="mono">execute -&gt; getFile</span> — or walk a trail and read it as a flow.
+          {t(locale, 'flow.emptyHelpBefore')}
+          <span class="mono">execute -&gt; getFile</span>
+          {t(locale, 'flow.emptyHelpAfter')}
         </p>
       </div>
     {:else if layout === null}
       <div class="state">
-        <h2>No path between them</h2>
-        <p>{payload.reason}</p>
+        <h2>{t(locale, 'flow.noPathTitle')}</h2>
+        <p>{flowReasonText(payload, locale)}</p>
         {#if payload.query.from && payload.query.to}
           <p class="dim">
-            Asked: <span class="mono">{payload.query.from}</span> to
-            <span class="mono">{payload.query.to}</span>.
+            {t(locale, 'flow.asked', {
+              from: payload.query.from,
+              to: payload.query.to,
+            })}
           </p>
         {/if}
       </div>
@@ -333,21 +349,27 @@
   {#if payload && (payload.reason !== null || payload.ambiguous.length > 0 || payload.unresolved.length > 0) && layout !== null}
     <footer class="fnote">
       {#if payload.reason !== null}
-        <p>{payload.reason}</p>
+        <p>{flowReasonText(payload, locale)}</p>
       {/if}
       {#each payload.ambiguous as amb (amb.token)}
         <p>
-          <span class="mono">{amb.token}</span> names {amb.others.length + 1} definitions.
+          <span class="mono">{amb.token}</span>
+          {t(locale, 'flow.ambiguousCount', { count: amb.others.length + 1 })}
           {#if amb.chosen}
-            This path runs through the one in
-            <span class="mono">{basename(amb.chosen.file)}:{amb.chosen.line}</span>.
+            {t(locale, 'flow.ambiguousChosen', {
+              file: basename(amb.chosen.file),
+              line: amb.chosen.line,
+            })}
           {:else}
-            None of them are on this path.
+            {t(locale, 'flow.ambiguousNone')}
           {/if}
         </p>
       {/each}
       {#each payload.unresolved as token (token)}
-        <p><span class="mono">{token}</span> names nothing in this index.</p>
+        <p>
+          <span class="mono">{token}</span>
+          {t(locale, 'flow.unresolved')}
+        </p>
       {/each}
     </footer>
   {/if}

@@ -22,6 +22,8 @@
   import { buildEntryPanel, flowPair, type EntryRow } from '../lib/entry-model';
   import { flowHref, navigate } from '../lib/navigation';
   import { openEntryTarget } from '../lib/walk';
+  import { t } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     project?: string | null;
@@ -32,7 +34,8 @@
     void palette.ensureEntries();
   });
 
-  let panel = $derived(buildEntryPanel(palette.entries));
+  let locale = $derived(getLocale());
+  let panel = $derived(buildEntryPanel(palette.entries, locale));
 
   /** The row a flow is being drawn from, and the name it will start at. */
   let armed = $state<{ id: string; name: string } | null>(null);
@@ -85,16 +88,18 @@
 
 <div class="scroll">
   <div class="head">
-    <h2>Entry points</h2>
+    <h2>{t(locale, 'entry.title')}</h2>
     <p>
-      Where a flow starts{project ? ` in ${project}` : ''} — every list below is read out of the
-      graph, not guessed from a filename. Open a row to read the code, or use
-      <span class="chiplike">Flow ›</span> to draw the path from it to a second symbol.
+      {project
+        ? t(locale, 'entry.introProject', { project })
+        : t(locale, 'entry.intro')}
+      <span class="chiplike">{t(locale, 'entry.flowChip')}</span>
+      {t(locale, 'entry.introSuffix')}
     </p>
   </div>
 
   {#if armed}
-    <div class="arming" role="group" aria-label="Draw a flow">
+    <div class="arming" role="group" aria-label={t(locale, 'entry.drawFlow')}>
       <span class="from">{armed.name}</span>
       <span class="arrow" aria-hidden="true">→</span>
       <input
@@ -104,8 +109,8 @@
         type="text"
         autocomplete="off"
         spellcheck="false"
-        placeholder="a symbol it reaches"
-        aria-label={`The symbol ${armed.name} should reach`}
+        placeholder={t(locale, 'entry.reachesPlaceholder')}
+        aria-label={t(locale, 'entry.reachesAria', { name: armed.name })}
         onkeypress={(event) => {
           if (event.key === 'Enter' && armed) draw(armed.name, reaches);
         }}
@@ -114,10 +119,15 @@
         type="button"
         class="go"
         disabled={flowPair(armed.name, reaches) === null}
-        onclick={() => armed && draw(armed.name, reaches)}>Draw the flow</button
+        onclick={() => armed && draw(armed.name, reaches)}>{t(locale, 'entry.drawFlowButton')}</button
       >
-      <button type="button" class="cancel" onclick={() => (armed = null)}>Cancel</button>
-      <span class="hint">or pick the other end with <span class="chiplike">→ here</span></span>
+      <button type="button" class="cancel" onclick={() => (armed = null)}>
+        {t(locale, 'common.cancel')}
+      </button>
+      <span class="hint">
+        {t(locale, 'entry.orPickOther')}
+        <span class="chiplike">{t(locale, 'entry.hereChip')}</span>
+      </span>
     </div>
   {/if}
 
@@ -129,9 +139,11 @@
   </div>
 
   {#if palette.entriesFailure}
-    <p class="state">Could not read the entry points — {palette.entriesFailure}</p>
+    <p class="state">
+      {t(locale, 'entry.loadFailure', { reason: palette.entriesFailure })}
+    </p>
   {:else if !palette.entriesSettled}
-    <p class="state">Reading the graph…</p>
+    <p class="state">{t(locale, 'entry.readingGraph')}</p>
   {:else if panel.empty}
     <p class="state">{panel.empty}</p>
   {:else}
@@ -163,7 +175,6 @@
     margin: 0 0 6px;
     font-size: 20px;
     font-weight: 600;
-    letter-spacing: -0.01em;
   }
 
   .head p {

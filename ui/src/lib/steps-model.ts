@@ -13,6 +13,8 @@
  */
 
 import { whenWords } from './conditions';
+import { t, type Locale, type MessageKey } from './i18n';
+import { displayWidth, truncateToWidth } from './text-width';
 import type { WireMapLink, WireMapModule, WireStep, WireStepDecision, WireStepLink, WireStepTrigger, WireStepsPayload } from './wire';
 import {
   buildMapLayout,
@@ -188,36 +190,68 @@ export type ProjectKind = WireStepsPayload['project'];
  * an endpoint wherever it is. One place decides, so the legend, the panel
  * and the tooltip never disagree.
  */
-export function kindWord(kind: WireStep['kind'], project: ProjectKind = 'app', step?: WireStep): string {
-  return kindWords(kind, project, step)[0];
+export function kindWord(
+  kind: WireStep['kind'],
+  project: ProjectKind = 'app',
+  step?: WireStep,
+  locale: Locale = 'en'
+): string {
+  return kindWords(kind, project, step, locale)[0];
 }
 
 /** The singular and the plural, for counts: `1 endpoint`, `3 outside the index`. */
-export function kindWords(kind: WireStep['kind'], project: ProjectKind = 'app', step?: WireStep): [string, string] {
+export function kindWords(
+  kind: WireStep['kind'],
+  project: ProjectKind = 'app',
+  step?: WireStep,
+  locale: Locale = 'en'
+): [string, string] {
+  const pair = (one: MessageKey, many: MessageKey): [string, string] => [
+    t(locale, one),
+    t(locale, many),
+  ];
   switch (kind) {
     case 'screen':
-      if (step?.screen?.endpoint) return ['endpoint', 'endpoints'];
-      return project === 'api' ? ['endpoint', 'endpoints'] : project === 'web' ? ['page', 'pages'] : ['screen', 'screens'];
+      if (step?.screen?.endpoint || project === 'api') {
+        return pair('steps.kind.endpoint.one', 'steps.kind.endpoint.many');
+      }
+      return project === 'web'
+        ? pair('steps.kind.page.one', 'steps.kind.page.many')
+        : pair('steps.kind.screen.one', 'steps.kind.screen.many');
     case 'trigger':
-      return ['handler', 'handlers'];
+      return pair('steps.kind.handler.one', 'steps.kind.handler.many');
     case 'bridge':
-      // An endpoint reached across a tier is a call to the server wherever it is.
-      if (step?.screen?.endpoint) return ['call to the server', 'calls to the server'];
-      return project === 'app' ? ['native call', 'native calls'] : project === 'web' ? ['call to the server', 'calls to the server'] : ['call to another tier', 'calls to another tier'];
+      if (step?.screen?.endpoint || project === 'web') {
+        return pair('steps.kind.serverCall.one', 'steps.kind.serverCall.many');
+      }
+      return project === 'app'
+        ? pair('steps.kind.nativeCall.one', 'steps.kind.nativeCall.many')
+        : pair('steps.kind.tierCall.one', 'steps.kind.tierCall.many');
     case 'event':
-      return project === 'app' ? ['native event', 'native events'] : project === 'web' ? ['arrives from the server', 'arrive from the server'] : ['arrives from a queue or bus', 'arrive from a queue or bus'];
+      return project === 'app'
+        ? pair('steps.kind.nativeEvent.one', 'steps.kind.nativeEvent.many')
+        : project === 'web'
+          ? pair('steps.kind.serverEvent.one', 'steps.kind.serverEvent.many')
+          : pair('steps.kind.queueEvent.one', 'steps.kind.queueEvent.many');
     case 'store':
-      return project === 'api' ? ['data call', 'data calls'] : ['store action', 'store actions'];
+      return project === 'api'
+        ? pair('steps.kind.dataCall.one', 'steps.kind.dataCall.many')
+        : pair('steps.kind.storeAction.one', 'steps.kind.storeAction.many');
     case 'effect':
-      return ['outside the index', 'outside the index'];
+      return pair('steps.kind.outside.one', 'steps.kind.outside.many');
     default:
-      return ['start', 'start'];
+      return pair('steps.kind.start.one', 'steps.kind.start.many');
   }
 }
 
 /** `3 handlers`, `1 endpoint`, `11 outside the index`. */
-export function countWords(n: number, kind: WireStep['kind'], project: ProjectKind = 'app'): string {
-  const [one, many] = kindWords(kind, project);
+export function countWords(
+  n: number,
+  kind: WireStep['kind'],
+  project: ProjectKind = 'app',
+  locale: Locale = 'en'
+): string {
+  const [one, many] = kindWords(kind, project, undefined, locale);
   return `${n} ${n === 1 ? one : many}`;
 }
 
@@ -227,26 +261,29 @@ export function countWords(n: number, kind: WireStep['kind'], project: ProjectKi
  * for a server, `POST /users · after authenticate, validate(…)`,
  * `@Process('email')`, `page load · /blog/[slug]`.
  */
-export function triggerWords(t: WireStepTrigger): string {
-  const after = t.after && t.after.length > 0 ? ` · after ${t.after.join(', ')}` : '';
-  switch (t.kind) {
+export function triggerWords(trigger: WireStepTrigger, locale: Locale = 'en'): string {
+  const after =
+    trigger.after && trigger.after.length > 0
+      ? t(locale, 'steps.trigger.after', { after: trigger.after.join(', ') })
+      : '';
+  switch (trigger.kind) {
     case 'prop':
-      return t.of ? `${t.name} · <${t.of}>` : t.name;
+      return trigger.of ? `${trigger.name} · <${trigger.of}>` : trigger.name;
     case 'option':
-      return t.of ? `${t.name} · ${t.of}(…)` : t.name;
+      return trigger.of ? `${trigger.name} · ${trigger.of}(…)` : trigger.name;
     case 'request':
-      return `${t.name} ${t.of ?? ''}`.trim() + after;
+      return `${trigger.name} ${trigger.of ?? ''}`.trim() + after;
     case 'decorator':
-      return `@${t.name}(${t.of ?? ''})` + after;
+      return `@${trigger.name}(${trigger.of ?? ''})` + after;
     case 'load':
-      return `page load · ${t.of ?? t.name}` + after;
+      return `${t(locale, 'steps.trigger.pageLoad')} · ${trigger.of ?? trigger.name}` + after;
     default:
-      return t.of ? `${t.name}(${t.of})` : t.name;
+      return trigger.of ? `${trigger.name}(${trigger.of})` : trigger.name;
   }
 }
 
 /** The first line of a step's box. Boundary crossings carry an arrow for which way the code goes. */
-export function stepLabel(step: WireStep): string {
+export function stepLabel(step: WireStep, _locale: Locale = 'en'): string {
   switch (step.kind) {
     case 'bridge':
       return `⇢ ${step.label}`;
@@ -261,22 +298,31 @@ export function stepLabel(step: WireStep): string {
 }
 
 /** The second line: what the step is, then where it is. */
-export function stepSub(step: WireStep, project: ProjectKind = 'app'): string {
+export function stepSub(step: WireStep, project: ProjectKind = 'app', locale: Locale = 'en'): string {
   const file = step.node ? step.node.file.slice(step.node.file.lastIndexOf('/') + 1) : '';
   switch (step.kind) {
     case 'screen':
       return step.sub;
     case 'trigger':
       // The event before the file: `onPress · <Button> · index.tsx`.
-      return step.trigger ? `${triggerWords(step.trigger)} · ${file}` : `handler · ${file}`;
+      return step.trigger
+        ? `${triggerWords(step.trigger, locale)} · ${file}`
+        : `${t(locale, 'steps.sub.handler')} · ${file}`;
     case 'bridge':
       // An endpoint the code crosses to says its handler, as an endpoint box does.
       if (step.screen) return step.sub;
-      return `${project === 'app' ? 'native' : project === 'web' ? 'server' : 'another tier'} · ${file}`;
+      return `${t(
+        locale,
+        project === 'app'
+          ? 'steps.sub.native'
+          : project === 'web'
+            ? 'steps.sub.server'
+            : 'steps.sub.anotherTier'
+      )} · ${file}`;
     case 'event':
       return `${step.label} · ${file}`;
     case 'store':
-      return `${project === 'api' ? 'data' : 'store'} · ${file}`;
+      return `${t(locale, project === 'api' ? 'steps.sub.data' : 'steps.sub.store')} · ${file}`;
     case 'effect':
       return step.sub;
     default:
@@ -302,13 +348,18 @@ const DECISION_MAX_WIDTH = 320;
  * decision already asks stripped off (`status === 'expired'` → `'expired'`),
  * and `else` for its default; a `try`'s arms keep their own words.
  */
-export function armWords(d: { on: string; arm: string; form: 'if' | 'switch' | 'ternary' | 'try'; not?: true }): string {
-  if (d.form === 'if' || d.form === 'ternary') return d.not ? 'no' : 'yes';
-  if (d.not) return 'else';
+export function armWords(
+  d: { on: string; arm: string; form: 'if' | 'switch' | 'ternary' | 'try'; not?: true },
+  locale: Locale = 'en'
+): string {
+  if (d.form === 'if' || d.form === 'ternary') {
+    return t(locale, d.not ? 'steps.arm.no' : 'steps.arm.yes');
+  }
+  if (d.not) return t(locale, 'steps.arm.else');
   let text = d.arm;
   if (d.on && text.startsWith(d.on)) text = text.slice(d.on.length).trim().replace(/^===?\s*/, '');
-  if (!text) return 'yes';
-  return text.length > ARM_WORD_MAX ? `${text.slice(0, ARM_WORD_MAX - 1)}…` : text;
+  if (!text) return t(locale, 'steps.arm.yes');
+  return displayWidth(text) > ARM_WORD_MAX ? truncateToWidth(text, ARM_WORD_MAX) : text;
 }
 
 /**
@@ -341,7 +392,11 @@ function edgeArm(info: StepEdgeInfo): WireStepDecision | null {
  * condition on the line: the decision has to have at least two ways drawn
  * before it is worth a caption.
  */
-function markDecisions(edges: Map<string, StepEdgeInfo>, layout: MapLayout): StepDecision[] {
+function markDecisions(
+  edges: Map<string, StepEdgeInfo>,
+  layout: MapLayout,
+  locale: Locale = 'en'
+): StepDecision[] {
   const groups = new Map<string, Array<{ info: StepEdgeInfo; decision: WireStepDecision }>>();
   for (const info of edges.values()) {
     const decision = edgeArm(info);
@@ -361,18 +416,21 @@ function markDecisions(edges: Map<string, StepEdgeInfo>, layout: MapLayout): Ste
     const box = boxes.get(group[0]!.info.from);
     if (!box) continue;
     for (const { info, decision } of group) {
-      info.arm = armWords(decision);
+      info.arm = armWords(decision, locale);
       // The connector's label IS the arm now: the decision says the rest.
       info.label = info.arm;
     }
     const nth = perBox.get(box.id) ?? 0;
     perBox.set(box.id, nth + 1);
     const on = group[0]!.decision.on;
-    const label = `${whenWords(on) || on}?`;
+    const label = `${whenWords(on, locale) || on}?`;
     // The condition is the whole point of the caption, so it may take a
     // little more room than the box it sits under — centred on it, and capped
     // so a long predicate cannot reach across its neighbours.
-    const width = Math.max(box.width, Math.min(label.length * DECISION_CHAR + 8, DECISION_MAX_WIDTH));
+    const width = Math.max(
+      box.width,
+      Math.min(displayWidth(label) * DECISION_CHAR + 8, DECISION_MAX_WIDTH)
+    );
     out.push({
       id: key,
       label,
@@ -386,7 +444,7 @@ function markDecisions(edges: Map<string, StepEdgeInfo>, layout: MapLayout): Ste
 
 /* ---------------------------------------------------------------- build -- */
 
-export function buildStepsModel(payload: WireStepsPayload): StepsModel {
+export function buildStepsModel(payload: WireStepsPayload, locale: Locale = 'en'): StepsModel {
   const nodes = new Map<string, StepNodeInfo>();
   const modules: WireMapModule[] = [];
   const counts: Record<WireStep['kind'], number> = {
@@ -405,7 +463,12 @@ export function buildStepsModel(payload: WireStepsPayload): StepsModel {
   }
   for (const step of payload.steps) {
     counts[step.kind]++;
-    const info: StepNodeInfo = { id: step.id, step, label: stepLabel(step), sub: stepSub(step, payload.project) };
+    const info: StepNodeInfo = {
+      id: step.id,
+      step,
+      label: stepLabel(step, locale),
+      sub: stepSub(step, payload.project, locale),
+    };
     nodes.set(step.id, info);
     modules.push({
       id: step.id,
@@ -453,7 +516,7 @@ export function buildStepsModel(payload: WireStepsPayload): StepsModel {
       from: first.from,
       to: first.to,
       links: group,
-      label: trigger ? triggerWords(trigger) : edgeLabel(group),
+      label: trigger ? triggerWords(trigger, locale) : edgeLabel(group, locale),
       synthesized: group.every((l) => l.synthesized),
       kind: group.every((l) => l.kind === first.kind) ? first.kind : 'calls',
     });
@@ -484,6 +547,7 @@ export function buildStepsModel(payload: WireStepsPayload): StepsModel {
       {
         includeTests: true,
         minWeight: 0,
+        locale,
         sizing: (m) => {
           const info = nodes.get(m.id);
           // Size for the ` …` a cut step wears and the anchor's ● mark, as `packRegions` does.
@@ -521,7 +585,7 @@ export function buildStepsModel(payload: WireStepsPayload): StepsModel {
     stubbed,
     // Placed against the finished layout: a decision is drawn under the box
     // that makes it, so it needs to know where that box ended up.
-    decisions: markDecisions(edges, layout),
+    decisions: markDecisions(edges, layout, locale),
   };
 }
 
@@ -1027,9 +1091,13 @@ function packRegions(
 
   const nodesById = new Map<string, MapNodeLayout>();
   const place = (id: string, x: number, yy: number): void => {
+    const info = infos.get(id);
+    const module = moduleOf.get(id)!;
+    const cut = info?.step.cut != null ? ' …' : '';
+    const mark = info?.step.anchor ? '● ' : '';
     nodesById.set(id, {
       id,
-      module: moduleOf.get(id)!,
+      module,
       island: false,
       generated: false,
       weight: 0,
@@ -1038,6 +1106,8 @@ function packRegions(
       y: yy,
       width: widthOf(id),
       height: NODE_HEIGHT,
+      label: mark + (info?.label ?? module.label ?? id) + cut,
+      meta: info?.sub ?? '',
       sourceHandles: [],
       targetHandles: [],
       ports: { top: [], bottom: [] },

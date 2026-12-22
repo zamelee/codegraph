@@ -25,10 +25,13 @@
   import { mapHref, navigate } from '../lib/navigation';
   import {
     buildMapLayout,
+    edgeKindWord,
     isEdgeVisible,
     type MapEdgeLayout,
     type MapLayout,
   } from '../lib/map-model';
+  import { t, tCount, tCountUnit } from '../lib/i18n';
+  import { getLocale } from '../lib/locale.svelte';
 
   interface Props {
     root: string | null;
@@ -45,6 +48,7 @@
   let selected = $state<string | null>(null);
   let hovered = $state<{ edge: MapEdgeLayout; x: number; y: number } | null>(null);
   let stage = $state<HTMLDivElement | null>(null);
+  let locale = $derived(getLocale());
 
   /**
    * Fit, but never past readable.
@@ -108,7 +112,7 @@
   });
 
   const layout = $derived<MapLayout | null>(
-    payload === null ? null : buildMapLayout(payload, { includeTests: tests })
+    payload === null ? null : buildMapLayout(payload, { includeTests: tests, locale })
   );
 
   /** Modules one hop from the selection — everything else is dimmed, not hidden. */
@@ -209,12 +213,20 @@
    * renders SVG in a README.
    */
   function buildSvg(scale: number): string {
-    if (layout === null) throw new Error('There is no map to export yet.');
+    if (layout === null) throw new Error(t(locale, 'map.exportEmpty'));
     const root = payload?.root ?? '';
+    const modules = tCountUnit(locale, 'modules', layout.nodes.length);
+    const base = t(locale, 'map.captionProject', {
+      project: root || t(locale, 'map.projectFallback'),
+      modules,
+    });
     return mapSvg(layout, {
       scale,
       selected,
-      caption: `${root || 'the project'} · ${layout.nodes.length} modules${selected ? ` · ${selected} selected` : ''}`,
+      locale,
+      caption: selected
+        ? t(locale, 'map.captionSelected', { base, selected })
+        : base,
     });
   }
 
@@ -223,24 +235,26 @@
     navigate(mapHref({ root, depth, tests: next }));
   }
 
+  function edgeKindLabel(kind: string): string {
+    return edgeKindWord(kind, locale);
+  }
+
 </script>
 
 <div class="mapview">
   <div class="mapstage" bind:this={stage}>
     {#if error !== null}
       <div class="state">
-        <h2>The map could not be built</h2>
+        <h2>{t(locale, 'map.errorTitle')}</h2>
         <p>{error}</p>
       </div>
     {:else if loading && payload === null}
-      <div class="state"><p class="dim">Aggregating the graph by module…</p></div>
+      <div class="state"><p class="dim">{t(locale, 'map.loading')}</p></div>
     {:else if layout !== null && layout.nodes.length === 0}
       <div class="state">
-        <h2>Nothing to draw here</h2>
+        <h2>{t(locale, 'map.emptyTitle')}</h2>
         <p>
-          No indexed files sit under this root{tests
-            ? ''
-            : ', or every module under it is test code'}. Pick another root on the right.
+          {t(locale, tests ? 'map.emptyBody' : 'map.emptyBodyNoTests')}
         </p>
       </div>
     {:else if layout !== null}
@@ -295,20 +309,35 @@
         declaredBasis={layout.basis.kind === 'declared'}
         open={legendOpen}
         onToggle={(next) => (legendOpen = next)}
+        {locale}
       />
 
       {#if hovered !== null}
         <div class="tip" style={`left:${hovered.x}px;top:${hovered.y}px`}>
           <div class="mono"><b>{hovered.edge.source}</b> → {hovered.edge.target}</div>
           <div class="row2">
-            <span>{hovered.edge.link.count} edges</span>
+            <span>
+              {tCount(
+                locale,
+                'map.tip.edges.one',
+                'map.tip.edges.many',
+                hovered.edge.link.count,
+                { count: hovered.edge.link.count }
+              )}
+            </span>
             <span
-              >{hovered.edge.link.byKind.map((k) => `${k.kind} ${k.count}`).join(' · ')}</span
+              >{hovered.edge.link.byKind
+                .map((k) => `${edgeKindLabel(k.kind)} ${k.count}`)
+                .join(' · ')}</span
             >
           </div>
           {#if hovered.edge.link.declared !== hovered.edge.link.count}
             <div class="row2 dim">
-              <span>{hovered.edge.link.declared} through an import or a declared type</span>
+              <span>
+                {t(locale, 'map.tip.declared', {
+                  count: hovered.edge.link.declared,
+                })}
+              </span>
             </div>
           {/if}
           {#each hovered.edge.link.topPairs as pair (pair.from + pair.to)}

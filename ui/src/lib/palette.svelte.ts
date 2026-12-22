@@ -12,6 +12,7 @@
  */
 
 import { fetchEntryPoints, fetchSearch, type WireEntryPoints, type WireSearch } from './api';
+import { getLocale } from './locale.svelte';
 import {
   buildEntryPalette,
   buildSearchPalette,
@@ -144,12 +145,20 @@ function schedule(text: string): void {
 
 /** The palette as it should be drawn right now. */
 function current(): Palette {
-  if (query.trim() === '') return buildEntryPalette(entries, { perSection: PALETTE_ENTRY_ROWS });
-  return buildSearchPalette(answers, parseFlowQuery(query), {
-    entries,
-    query,
-    entryRows: PALETTE_ENTRY_MATCHES,
-  });
+  const locale = getLocale();
+  if (query.trim() === '') {
+    return buildEntryPalette(entries, { perSection: PALETTE_ENTRY_ROWS, locale });
+  }
+  return buildSearchPalette(
+    answers,
+    parseFlowQuery(query),
+    {
+      entries,
+      query,
+      entryRows: PALETTE_ENTRY_MATCHES,
+    },
+    locale
+  );
 }
 
 export const palette = {

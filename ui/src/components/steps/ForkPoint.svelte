@@ -12,14 +12,17 @@
   import type { StepForkInfo } from '../../lib/steps-model';
   import { joinTokens, whenTokens } from '../../lib/conditions';
   import { EDGE_LABEL_MAX } from '../../lib/screens-model';
+  import { t } from '../../lib/i18n';
+  import { getLocale } from '../../lib/locale.svelte';
 
   let { data }: NodeProps = $props();
+  const locale = $derived(getLocale());
   const node = $derived(data as unknown as { layout: MapNodeLayout; fork: StepForkInfo; dimmed: boolean });
   const layout = $derived(node.layout);
-  const tokens = $derived(whenTokens(node.fork.on));
+  const tokens = $derived(whenTokens(node.fork.on, locale));
   // A condition past the box's cap is drawn as the capped plain label the box
   // was sized for, or the ellipsis eats the question mark.
-  const plain = $derived(tokens.length === 0 || joinTokens(tokens).length > EDGE_LABEL_MAX);
+  const plain = $derived(tokens.length === 0 || joinTokens(tokens, locale).length > EDGE_LABEL_MAX);
 
   function portStyle(index: number, total: number): string {
     return `left:${((index + 1) / (total + 1)) * 100}%`;
@@ -41,8 +44,8 @@
   class:dimmed={node.dimmed}
   style={`width:${layout.width}px;height:${layout.height}px`}
   title={node.fork.on
-    ? `${node.fork.on} — the code forks here; each line out is one arm.`
-    : 'The code forks here; each line out is one arm.'}
+    ? t(locale, 'steps.view.forkTitle', { condition: node.fork.on })
+    : t(locale, 'steps.view.forkTitlePlain')}
 >
   <span class="q"
     >{#if plain}{node.fork.label}{:else}{#each tokens as t, i (i)}{#if i > 0}{' '}{/if}{#if t.kw}<b class="kw"

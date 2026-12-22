@@ -32,9 +32,11 @@
  */
 
 import { conditionTokens, joinTokens, whenWords, type WordToken } from './conditions';
+import { t, type Locale } from './i18n';
 import { buildMapLayout, linkId, PORT_PITCH, type MapLayout } from './map-model';
 import { samplePolyline, trackedCurves, EDGE_LABEL_MAX, SCREEN_LAYER_GAP, type Point } from './screens-model';
 import { armWords, stepLabel, stepSub, type StepEdgeInfo, type StepForkInfo, type StepNodeInfo, type StepsModel } from './steps-model';
+import { displayWidth, truncateToWidth } from './text-width';
 import type { WireArm, WireBlock, WireItem, WireMapLink, WireMapModule, WireStep, WireStepsPayload } from './wire';
 
 /* ----------------------------------------------------------------- words -- */
@@ -47,22 +49,34 @@ export type ForkForm = Extract<WireItem, { kind: 'fork' }>['form'];
  * view uses. Said in FULL on the line, because a line on a canvas has no head
  * above it to refer back to: `WHEN user AND (await …)`, `WHEN NOT (…)`.
  */
-export function whenTokens(when: string): WordToken[] {
-  return conditionTokens(when);
+export function whenTokens(when: string, locale: Locale = 'en'): WordToken[] {
+  return conditionTokens(when, locale);
 }
 
 /** The words on a run that is not plain sequence — said on the line into it. */
-export function runWords(item: Extract<WireItem, { kind: 'block' }>): string {
+export function runWords(item: Extract<WireItem, { kind: 'block' }>, locale: Locale = 'en'): string {
   switch (item.block) {
     case 'inline':
-      return item.via ? `via ${item.via.name}` : 'via a helper';
+      return item.via
+        ? t(locale, 'program.via', { name: item.via.name })
+        : t(locale, 'program.viaHelper');
     case 'loop':
-      if (!item.by) return item.loop === 'while' ? 'again and again' : 'for each item';
-      return item.loop === 'while' ? `again while ${item.by}` : `for each ${item.by}`;
+      if (!item.by) {
+        return item.loop === 'while'
+          ? t(locale, 'program.againAgain')
+          : t(locale, 'program.foreachItem');
+      }
+      return item.loop === 'while'
+        ? t(locale, 'program.againWhile', { by: item.by })
+        : t(locale, 'program.foreachBy', { by: item.by });
     case 'later':
-      return item.by ? `later · ${item.by}` : 'later';
+      return item.by
+        ? t(locale, 'program.laterBy', { by: item.by })
+        : t(locale, 'program.later');
     default:
-      return item.by ? `together · ${item.by}` : 'together';
+      return item.by
+        ? t(locale, 'program.togetherBy', { by: item.by })
+        : t(locale, 'program.together');
   }
 }
 
@@ -111,7 +125,11 @@ export interface OrderGraph {
  * The block tree as a graph of what happens next. `anchor` is where the reading
  * starts, so the first thing in the body follows it.
  */
-export function orderGraph(program: NonNullable<WireStepsPayload['program']>, anchor: string): OrderGraph {
+export function orderGraph(
+  program: NonNullable<WireStepsPayload['program']>,
+  anchor: string,
+  locale: Locale = 'en'
+): OrderGraph {
   const edges: OrderEdge[] = [];
   const seen = new Set<string>([anchor]);
   const at = new Map<string, OrderEdge>();
@@ -169,7 +187,7 @@ export function orderGraph(program: NonNullable<WireStepsPayload['program']>, an
             fork !== null && hasStep(arm.body)
               ? // From the point: the line says the arm; the arm's own
                 // condition rides along for the hover.
-                [{ id: fork.id, when: [arm.when], runs: [...runs], arm: armWord(item, arm) }]
+                [{ id: fork.id, when: [arm.when], runs: [...runs], arm: armWord(item, arm, locale) }]
               : tails.map((t) => ({ id: t.id, when: [...t.when, arm.when], runs: [...t.runs, ...runs] }));
           // An arm that answers, returns or throws does not rejoin — nothing
           // leaves the last box in it, which is what says so on a canvas.
@@ -181,7 +199,7 @@ export function orderGraph(program: NonNullable<WireStepsPayload['program']>, an
         if (item.arms.length < 2) for (const t of tails) out.push({ ...t, runs: [...t.runs, ...runs] });
         tails = mergeTails(out);
       } else if (item.kind === 'block') {
-        const label = runWords(item);
+        const label = runWords(item, locale);
         const inner = flow(item.body, tails, [...runs, label]);
         // A helper that answers on one path still returns on another: the code
         // after the call follows the call, not nothing. And what comes after
@@ -240,8 +258,12 @@ function hasStep(block: WireBlock): boolean {
 }
 
 /** The word on a line out of a decision's point — the same one the tree's arms say. */
-function armWord(fork: Extract<WireItem, { kind: 'fork' }>, arm: WireArm): string {
-  return armWords({ on: fork.on, arm: arm.when, form: fork.form, not: arm.not });
+function armWord(
+  fork: Extract<WireItem, { kind: 'fork' }>,
+  arm: WireArm,
+  locale: Locale = 'en'
+): string {
+  return armWords({ on: fork.on, arm: arm.when, form: fork.form, not: arm.not }, locale);
 }
 
 /**
@@ -325,11 +347,14 @@ const HIT_SAMPLES = 24;
  * The same picture as `buildStepsModel`, laid out in the code's order. Null
  * when the anchor has no body to read — the view then offers the tree.
  */
-export function buildOrderModel(payload: WireStepsPayload): StepsModel | null {
+export function buildOrderModel(
+  payload: WireStepsPayload,
+  locale: Locale = 'en'
+): StepsModel | null {
   if (!payload.program) return null;
   const anchorStep = payload.steps.find((s) => s.anchor);
   if (!anchorStep) return null;
-  const graph = orderGraph(payload.program, anchorStep.id);
+  const graph = orderGraph(payload.program, anchorStep.id, locale);
 
   const nodes = new Map<string, StepNodeInfo>();
   const forks = new Map<string, StepForkInfo>();
@@ -346,7 +371,12 @@ export function buildOrderModel(payload: WireStepsPayload): StepsModel | null {
     const step: WireStep | undefined = byId.get(id);
     if (!step) continue;
     counts[step.kind]++;
-    const info: StepNodeInfo = { id, step, label: stepLabel(step), sub: stepSub(step, payload.project) };
+    const info: StepNodeInfo = {
+      id,
+      step,
+      label: stepLabel(step, locale),
+      sub: stepSub(step, payload.project, locale),
+    };
     nodes.set(id, info);
     modules.push({
       id,
@@ -365,7 +395,7 @@ export function buildOrderModel(payload: WireStepsPayload): StepsModel | null {
   // Each decision is a point of its own on the canvas: a small box asking the
   // condition once, where the arms diverge.
   for (const f of graph.forks) {
-    const label = forkLabel(f.on);
+    const label = forkLabel(f.on, locale);
     forks.set(f.id, { id: f.id, on: f.on, form: f.form, label });
     modules.push({
       id: f.id,
@@ -398,7 +428,7 @@ export function buildOrderModel(payload: WireStepsPayload): StepsModel | null {
       from: e.from,
       to: e.to,
       links: behind,
-      label: lineWords(e),
+      label: lineWords(e, locale),
       synthesized: behind.length > 0 && behind.every((l) => l.synthesized),
       kind: behind[0]?.kind ?? 'calls',
     });
@@ -438,6 +468,7 @@ export function buildOrderModel(payload: WireStepsPayload): StepsModel | null {
       layerGap: SCREEN_LAYER_GAP,
       portPitch: PORT_PITCH,
       ports: 'directional',
+      locale,
     }
   );
   const curves = trackedCurves(layout, SCREEN_LAYER_GAP);
@@ -472,16 +503,20 @@ export function buildOrderModel(payload: WireStepsPayload): StepsModel | null {
  * it happens inside (`via generateToken`), and nothing at all when the code
  * simply goes on.
  */
-export function lineWords(e: OrderEdge): string {
+export function lineWords(e: OrderEdge, locale: Locale = 'en'): string {
   if (e.arm) return e.arm;
   if (!e.when) return e.runs.length > 0 ? e.runs[e.runs.length - 1]! : '';
-  const text = joinTokens(whenTokens(e.when));
-  return text.length > EDGE_LABEL_MAX ? `${text.slice(0, EDGE_LABEL_MAX - 1)}…` : text;
+  const text = joinTokens(whenTokens(e.when, locale), locale);
+  return displayWidth(text) > EDGE_LABEL_MAX
+    ? truncateToWidth(text, EDGE_LABEL_MAX)
+    : text;
 }
 
 /** The point's words: the condition once, as the view says conditions, asking. */
-function forkLabel(on: string): string {
-  const text = whenWords(on);
+function forkLabel(on: string, locale: Locale = 'en'): string {
+  const text = whenWords(on, locale);
   if (!text) return '?';
-  return text.length > EDGE_LABEL_MAX ? `${text.slice(0, EDGE_LABEL_MAX - 1)}…?` : `${text}?`;
+  if (displayWidth(text) + 1 <= EDGE_LABEL_MAX) return `${text}?`;
+  const room = Math.max(1, EDGE_LABEL_MAX - 1);
+  return `${truncateToWidth(text, room, '…')}?`;
 }

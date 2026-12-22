@@ -235,23 +235,42 @@ export function hasDriftedOnDisk(
  * be read to be counted. That is the cost of knowing the length, and it is
  * bounded by {@link MAX_SOURCE_BYTES} like every other read here.
  */
+export type SourceReasonCode =
+  | 'too-large'
+  | 'drift'
+  | 'unreadable'
+  | 'missing-on-disk'
+  | 'drift-omitted'
+  | 'drift-current'
+  | 'drift-current-empty';
+
 export function readFileShape(
   projectRoot: string,
   storedPath: string,
   record: FileRecord
-): { drift: boolean; totalLines: number | null; reason?: string } {
+): { drift: boolean; totalLines: number | null; reason?: string; reasonCode?: SourceReasonCode } {
   let absolute: string;
   try {
     absolute = resolveProjectFile(projectRoot, storedPath);
   } catch {
     // A refusal on a path the INDEX handed us is not a request to refuse — the
     // caller already passed the chokepoint. Treat it as unreadable.
-    return { drift: false, totalLines: null };
+    return {
+      drift: false,
+      totalLines: null,
+      reason: 'The file is in the index but could not be read from disk.',
+      reasonCode: 'unreadable',
+    };
   }
   try {
     const stats = fs.statSync(absolute);
     if (stats.size > MAX_SOURCE_BYTES) {
-      return { drift: false, totalLines: null, reason: 'The file is too large to read here.' };
+      return {
+        drift: false,
+        totalLines: null,
+        reason: 'The file is too large to read here.',
+        reasonCode: 'too-large',
+      };
     }
     const content = fs.readFileSync(absolute, 'utf-8');
     const hashed = indexedHashInput(stats.size, () => content);
@@ -264,6 +283,7 @@ export function readFileShape(
             reason:
               'This file changed on disk after the last index sync, so the line ' +
               'numbers the graph holds no longer match it.',
+            reasonCode: 'drift' as const,
           }
         : {}),
     };
@@ -272,6 +292,7 @@ export function readFileShape(
       drift: true,
       totalLines: null,
       reason: 'The file is in the index but could not be read from disk.',
+      reasonCode: 'unreadable',
     };
   }
 }
@@ -301,6 +322,8 @@ export interface SourceResult {
   lines?: string[];
   truncated?: boolean;
   reason?: string;
+  /** Stable reason id for localized source copy. */
+  reasonCode?: SourceReasonCode;
   /**
    * The same lines, classified for the code block — one entry per line, each a
    * list of `[classId, text]` pairs indexed into `highlight.classes`.
@@ -328,6 +351,10 @@ const DRIFT_CURRENT_REASON =
   'This file changed on disk after the last index sync. These are its current ' +
   'lines; the indexed line ranges — symbol bodies, call sites, ports — no longer ' +
   'match them. The next sync picks it up.';
+
+const DRIFT_CURRENT_EMPTY_REASON =
+  'This file changed on disk after the last index sync. The requested lines are ' +
+  'past the end of its current contents.';
 
 export function parseOnDrift(query: URLSearchParams): OnDrift {
   const raw = query.get('ondrift');
@@ -378,6 +405,7 @@ export async function buildSource(
       drift: true,
       showing: 'none',
       reason: 'The file is in the index but no longer on disk.',
+      reasonCode: 'missing-on-disk',
     };
   }
   if (stats.size > MAX_SOURCE_BYTES) {
@@ -411,6 +439,7 @@ export async function buildSource(
         'This file changed on disk after the last index sync, so the indexed line ' +
         'ranges no longer reliably match. Source is omitted rather than risk showing ' +
         "a different symbol's code; it returns after the next sync.",
+      reasonCode: 'drift-omitted',
     };
   }
 
@@ -439,7 +468,8 @@ export async function buildSource(
       to: from - 1,
       lines: [],
       truncated: false,
-      reason: DRIFT_CURRENT_REASON,
+      reason: DRIFT_CURRENT_EMPTY_REASON,
+      reasonCode: 'drift-current-empty',
     };
   }
   const start = from;
@@ -454,7 +484,7 @@ export async function buildSource(
     // they can be *used* for: under `current` the caller must not map anything
     // the index holds onto these numbers.
     showing: drift ? 'current' : 'indexed',
-    ...(drift ? { reason: DRIFT_CURRENT_REASON } : {}),
+    ...(drift ? { reason: DRIFT_CURRENT_REASON, reasonCode: 'drift-current' as const } : {}),
     totalLines: all.length,
     from: start,
     to: end,

@@ -36,6 +36,7 @@
 
 import { untrack } from 'svelte';
 import { getGraphAdapter } from './adapter';
+import type { DegradedCode } from './degraded-reason';
 
 /* ----------------------------------------------------------- wire shapes -- */
 
@@ -49,6 +50,8 @@ export interface LiveHello {
   index: LiveIndexRevision | null;
   watching: { source: boolean; index: boolean };
   degraded: string | null;
+  degradedCode?: DegradedCode | null;
+  degradedParams?: Record<string, string | number> | null;
   heartbeatMs: number;
   at: number;
 }
@@ -100,6 +103,8 @@ let connected = $state(false);
 /** Gave up reconnecting. Only a foreground/focus signal restarts it. */
 let stopped = $state(false);
 let degraded = $state<string | null>(null);
+let degradedCode = $state<DegradedCode | null>(null);
+let degradedParams = $state<Record<string, string | number> | null>(null);
 let watching = $state<{ source: boolean; index: boolean } | null>(null);
 let indexTick = $state(0);
 let diskTick = $state(0);
@@ -190,6 +195,8 @@ function open(): void {
       connected = true;
       watching = hello.watching;
       degraded = hello.degraded;
+      degradedCode = hello.degradedCode ?? null;
+      degradedParams = hello.degradedParams ?? null;
     },
     changed(event) {
       const changed = event as LiveChanged | null;
@@ -200,8 +207,16 @@ function open(): void {
       if (moved) bumpIndex(moved);
     },
     degraded(event) {
-      const note = event as { reason: string } | null;
-      if (note) degraded = note.reason;
+      const note = event as {
+        reason: string;
+        degradedCode?: DegradedCode | null;
+        degradedParams?: Record<string, string | number> | null;
+      } | null;
+      if (note) {
+        degraded = note.reason;
+        degradedCode = note.degradedCode ?? null;
+        degradedParams = note.degradedParams ?? null;
+      }
     },
     error() {
       connected = false;
@@ -265,6 +280,12 @@ export const live = {
   /** Why the SERVER stopped watching, when it has. Never a reason to poll. */
   get degraded(): string | null {
     return degraded;
+  },
+  get degradedCode(): DegradedCode | null {
+    return degradedCode;
+  },
+  get degradedParams(): Record<string, string | number> | null {
+    return degradedParams;
   },
   get watching(): { source: boolean; index: boolean } | null {
     return watching;
